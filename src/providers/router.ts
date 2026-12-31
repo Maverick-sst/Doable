@@ -45,6 +45,7 @@ export type CandidateReason =
   | "capability"
   | "circuit_open"
   | "context_window"
+  | "not_selected"
   | "fallback_disabled";
 
 export interface CandidateEvaluation {
@@ -197,6 +198,16 @@ function evaluateCandidate(
   if (!descriptor.configured) {
     return { ...base, eligible: false, reason: "unconfigured" };
   }
+  // A key in the environment is not consent: falling back to a remote provider
+  // nobody selected would send it code and spend its credit.
+  const selected = [
+    preferredId,
+    ...fallbackModelIds(),
+    getDefaultModelDescriptor().id,
+  ].includes(id);
+  if (!selected && descriptor.locality !== "local") {
+    return { ...base, eligible: false, reason: "not_selected" };
+  }
   const capability = capabilityReason(descriptor, requirements);
   if (capability) {
     return { ...base, eligible: false, reason: capability };
@@ -229,7 +240,8 @@ function orderedCandidateIds(
 ): string[] {
   const defaultModel = getDefaultModelDescriptor();
   return dedupe([
-    preferredId,
+    // With no model named for this task, the configured one is the choice.
+    preferredId ?? defaultModel.id,
     ...fallbackModelIds(),
     defaultModel.id,
     ...listModelDescriptors().map((descriptor) => descriptor.id),
@@ -238,8 +250,9 @@ function orderedCandidateIds(
 
 /**
  * Pure-ish routing decision (reads configuration, never calls a provider).
- * Deterministic candidate order: explicit request → task profile → fallback
- * list → provider default → catalog.
+ * Deterministic candidate order: explicit request → task profile (or the
+ * provider default when neither is set) → fallback list → provider default →
+ * catalog. A remote provider is eligible only when it was selected or listed in MODEL_FALLBACKS.
  */
 export function routeModel(
   requirements: RouteRequirements,
@@ -384,7 +397,7 @@ export async function callRoutedChat(
   const eligible = route.candidates.filter((candidate) => candidate.eligible);
   const maxAttemptsPerModel = intFromEnv("MODEL_MAX_ATTEMPTS", 2);
   let attempts = 0;
-  let lastCategory: ProviderErrorCategory = "unknown";
+  let category: ProviderErrorCategory | null = null;
 
   for (const candidate of eligible) {
     const provider = getProviderById(candidate.providerId);
@@ -410,10 +423,12 @@ export async function callRoutedChat(
           attempts,
         };
       } catch (error) {
-        lastCategory = classifyProviderError(error);
+        const failure = classifyProviderError(error);
+        // The first model is the one the user chose, so its failure is the cause.
+        category ??= failure;
         recordProviderFailure(candidate.providerId);
         if (
-          !isRetryableCategory(lastCategory) ||
+          !isRetryableCategory(failure) ||
           attempt === maxAttemptsPerModel - 1
         ) {
           break;
@@ -426,7 +441,7 @@ export async function callRoutedChat(
   }
 
   throw new ProviderUnavailableError(
-    lastCategory,
+    category ?? "unknown",
     attempts,
     eligible.map((candidate) => candidate.id),
   );
@@ -454,7 +469,7 @@ export async function callRoutedEmbeddings(
   const eligible = route.candidates.filter((candidate) => candidate.eligible);
   const maxAttemptsPerModel = intFromEnv("MODEL_MAX_ATTEMPTS", 2);
   let attempts = 0;
-  let lastCategory: ProviderErrorCategory = "unknown";
+  let category: ProviderErrorCategory | null = null;
 
   for (const candidate of eligible) {
     const provider = getProviderById(candidate.providerId);
@@ -477,10 +492,12 @@ export async function callRoutedEmbeddings(
           attempts,
         };
       } catch (error) {
-        lastCategory = classifyProviderError(error);
+        const failure = classifyProviderError(error);
+        // The first model is the one the user chose, so its failure is the cause.
+        category ??= failure;
         recordProviderFailure(candidate.providerId);
         if (
-          !isRetryableCategory(lastCategory) ||
+          !isRetryableCategory(failure) ||
           attempt === maxAttemptsPerModel - 1
         ) {
           break;
@@ -493,7 +510,7 @@ export async function callRoutedEmbeddings(
   }
 
   throw new ProviderUnavailableError(
-    lastCategory,
+    category ?? "unknown",
     attempts,
     eligible.map((candidate) => candidate.id),
   );

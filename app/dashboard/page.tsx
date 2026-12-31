@@ -187,7 +187,7 @@ export default function DashboardPage() {
     activeStatuses.includes(project.status),
   ).length;
   const complete = projects.filter(
-    (project) => project.status === "COMPLETED",
+    (project) => project.status === "IDLE",
   ).length;
 
   return (

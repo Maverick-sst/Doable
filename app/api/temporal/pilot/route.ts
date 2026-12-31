@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
 import { getTemporalClient } from "@/src/temporal/client";
-import { pilotWorkflow } from "@/src/temporal/workflows/pilotWorkflow";
+import type { pilotWorkflow } from "@/src/temporal/workflows/pilotWorkflow";
 
 const TEMPORAL_TASK_QUEUE = process.env.TEMPORAL_TASK_QUEUE ?? "pilot-queue";
 
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
   let temporalRunId: string;
   try {
     const client = getTemporalClient();
-    const handle = await client.workflow.start(pilotWorkflow, {
+    const handle = await client.workflow.start<typeof pilotWorkflow>("pilotWorkflow", {
       taskQueue: TEMPORAL_TASK_QUEUE,
       workflowId: temporalWorkflowId,
       args: [

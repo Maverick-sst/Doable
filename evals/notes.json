@@ -1,0 +1,30 @@
+{
+  "name": "notes",
+  "weights": { "browser": 0.5, "code": 0.5 },
+  "requirements": {
+    "projectIntent": {
+      "summary": "A small single-page notes app. The user types a note, adds it and sees it in a list.",
+      "domain": "FULL_STACK_APPLICATION",
+      "projectType": "Web app"
+    },
+    "coreFeatures": ["add a note", "list notes, newest first", "delete a note"],
+    "userFlows": ["type a note, press Add, see it at the top of the list, delete it"],
+    "constraints": {
+      "technical": ["React and Vite", "notes are kept in localStorage", "no server or database"],
+      "product": ["one page", "no accounts", "an empty note cannot be added"],
+      "business": []
+    },
+    "techStack": { "frontend": "React + Vite", "backend": "none", "database": "none", "auth": "none" },
+    "dataEntities": ["Note"],
+    "authRequirements": [],
+    "integrations": [],
+    "assumptions": ["one user on one device"],
+    "knownAmbiguities": [],
+    "confidenceScore": 0.95
+  },
+  "phases": [
+    "Build the notes app exactly as the approved requirements describe. Keep it small.",
+    "Show how many notes there are above the list, for example \"3 notes\". It must update when a note is added or deleted.",
+    "Add a search box that filters the list as I type. When nothing matches, show \"No matching notes\"."
+  ]
+}

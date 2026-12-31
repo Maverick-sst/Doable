@@ -37,7 +37,7 @@ No markdown code fences, no preamble, no trailing text.
   "backendTasks": [],
   "criteria": {
     "add": [
-      { "feature": "Feature name", "acceptanceCriteria": ["What a user can check"], "priority": "must-have" | "should-have" | "nice-to-have" }
+      { "feature": "Feature name", "acceptanceCriteria": ["What the user does in the browser and what they then see"], "priority": "must-have" | "should-have" | "nice-to-have" }
     ],
     "remove": []
   }

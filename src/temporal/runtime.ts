@@ -2,7 +2,7 @@ import { ProjectStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { buildHcrWorkflowId } from "./contracts/hcr";
 import { getTemporalClient, getTemporalTaskQueue } from "./client";
-import { hcrWorkflow } from "./workflows/hcrWorkflow";
+import type { hcrWorkflow } from "./workflows/hcrWorkflow";
 import { startHcrRun } from "@/src/runtime/workflows/hcr/start-hcr-workflow";
 import {
   composeResumePrompt,
@@ -66,7 +66,7 @@ async function startTemporalAttempt(input: {
 
   try {
     const client = getTemporalClient();
-    const handle = await client.workflow.start(hcrWorkflow, {
+    const handle = await client.workflow.start<typeof hcrWorkflow>("hcrWorkflow", {
       taskQueue: getTemporalTaskQueue(),
       workflowId: temporalWorkflowId,
       workflowExecutionTimeout: HCR_WORKFLOW_TIMEOUT,

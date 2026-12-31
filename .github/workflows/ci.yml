@@ -87,6 +87,11 @@ jobs:
           - name: deploy
             sandbox: "true"
             run: scripts/run-drill.sh verify-deploy DEPLOY_HEALTH_TIMEOUT_MS=15000
+          - name: app
+            sandbox: "true"
+            run: |
+              bun run build
+              scripts/run-drill.sh verify-app WITH_APP=1
     name: drill (${{ matrix.name }})
     services:
       postgres:

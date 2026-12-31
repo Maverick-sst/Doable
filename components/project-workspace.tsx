@@ -651,7 +651,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         </div>
       ) : null}
 
-      <div className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-line">
+      <div className="mb-5 flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -916,7 +916,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             <Card>
               <CardHeader
                 title="Workspace check"
-                description="Runs install, build, tests, and a live preview in a disposable Kubernetes sandbox. Failures get one bounded repair pass and a re-run."
+                description="Runs install, build, tests, and a live preview in a disposable sandbox, then has QA use the app. Failures get one bounded repair pass and a re-run."
                 action={
                   <Button variant="secondary" onClick={() => void runVerification()} disabled={busy}>
                     Run

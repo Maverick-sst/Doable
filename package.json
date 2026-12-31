@@ -13,11 +13,12 @@
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "temporal:worker": "bun src/temporal/worker.ts",
+    "temporal:worker": "scripts/worker.sh",
     "temporal:hello": "bun scripts/temporal-hello.ts",
     "temporal:up": "docker compose -f docker-compose.local.yml up -d",
     "temporal:down": "docker compose -f docker-compose.local.yml down",
-    "health": "bun scripts/healthcheck.ts"
+    "health": "bun scripts/healthcheck.ts",
+    "eval": "bun scripts/eval.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.0.12",
@@ -53,7 +54,7 @@
     "typescript": "^5"
   },
   "engines": {
-    "node": ">=20.9.0",
+    "node": ">=22.9.0",
     "bun": ">=1.1.0"
   },
   "packageManager": "bun@1.3.11",

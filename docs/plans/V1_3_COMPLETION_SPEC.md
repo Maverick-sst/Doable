@@ -1,6 +1,6 @@
 # Doable v1.3 — Completion Spec
 
-Status: **draft for maintainer review** (2026-12-31). Baseline: `c81c86c`.
+Status: **delivered on the local target** (2026-12-31); see P6 and P7 for what is not. Baseline: `c81c86c`.
 Supersedes the remaining D10–D12 ordering in `NEXT_PHASE_PLAN.md`; delivery
 records there stay valid.
 
@@ -135,11 +135,15 @@ because this machine has no running Docker daemon. Docker, Kubernetes and
 ECR/EKS targets are **not built**: none could be verified here, and AWS needs
 the maintainer's approval.
 
-### P7 — Evals and hardening (G10, G11)
+### P7 — Evals and hardening (G10, G11) — delivered 2026-12-31
 - Phased prompts on one app; score = browser checks and code quality, plus cost.
 - Extend CI (today: typecheck, unit tests, lint, build) with a Postgres service
   and the mock-provider drills.
 - Full golden path in a real browser, with a real model.
+
+**Met** in two halves: the UI was driven in a browser with the mock model, and a
+real model (DeepSeek V4.1 Flash) built and changed an app through the runtime,
+with real browser QA. Results are in `docs/architecture/current-state.md`.
 
 ## Decisions
 
