@@ -16,6 +16,7 @@ const MODES = {
 } as const;
 
 const PANELS = [
+  { name: "compare", hint: "Try a second model side by side", aliases: ["versus"] },
   { name: "model", hint: "Switch the model", aliases: ["models"] },
   { name: "plugins", hint: "Connect tools to your agents", aliases: ["mcp", "mcps", "connect"] },
   { name: "skills", hint: "Turn skills on or off" },
@@ -56,8 +57,9 @@ export function Composer({
   rows = 2,
   extras,
   commands = NO_COMMANDS,
-  model,
+  model = null,
   onModel,
+  onCompare,
   menuBelow = false,
 }: {
   value: string;
@@ -78,8 +80,10 @@ export function Composer({
   /** What "/" offers here, besides models, plug-ins and skills. */
   commands?: Command[];
   /** The model picked for this project; null follows the configuration. */
-  model: string | null;
-  onModel: (id: string) => void;
+  model?: string | null;
+  onModel?: (id: string) => void;
+  /** Present when this can also be done by a second model. */
+  onCompare?: (id: string) => void;
   menuBelow?: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -92,7 +96,9 @@ export function Composer({
 
   const all = useMemo<Command[]>(() => {
     const own: Command[] = [
-      ...PANELS.map((item) => ({
+      ...PANELS.filter(
+        ({ name }) => (name !== "model" || onModel) && (name !== "compare" || onCompare),
+      ).map((item) => ({
         name: item.name,
         hint: item.hint,
         aliases: "aliases" in item ? [...item.aliases] : undefined,
@@ -107,7 +113,7 @@ export function Composer({
         .filter((skill) => skill.enabled && !names.has(skill.name))
         .map((skill) => ({ name: skill.name, hint: skill.description, skill: true })),
     ];
-  }, [commands, skills]);
+  }, [commands, onCompare, onModel, skills]);
   const matches = dismissed ? [] : (matchCommands(value, all) ?? []);
   const at = Math.min(active, Math.max(0, matches.length - 1));
   const side = menuBelow ? "top-full mt-2" : "bottom-full mb-2";
@@ -157,6 +163,7 @@ export function Composer({
           name={panel}
           model={model}
           onModel={onModel}
+          onCompare={onCompare}
           onClose={closePanel}
           className={side}
         />
@@ -218,15 +225,17 @@ export function Composer({
         />
         <div className="mt-2 flex items-center gap-1.5">
           {extras}
-          <button
-            type="button"
-            title="Switch the model"
-            // Closing on an outside press comes first, so this one only opens.
-            onClick={() => setPanel("model")}
-            className="min-w-0 truncate rounded-lg px-1.5 py-1 text-[12.5px] text-muted hover:text-ink"
-          >
-            {model?.slice(model.indexOf(":") + 1) ?? configured ?? "…"}
-          </button>
+          {onModel ? (
+            <button
+              type="button"
+              title="Switch the model"
+              // Closing on an outside press comes first, so this one only opens.
+              onClick={() => setPanel("model")}
+              className="min-w-0 truncate rounded-lg px-1.5 py-1 text-[12.5px] text-muted hover:text-ink"
+            >
+              {model?.slice(model.indexOf(":") + 1) ?? configured ?? "…"}
+            </button>
+          ) : null}
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {mode && onModeChange ? (
               <div role="radiogroup" aria-label="Mode" className="flex rounded-full bg-hover p-0.5">

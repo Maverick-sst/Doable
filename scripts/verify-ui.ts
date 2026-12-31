@@ -1,14 +1,15 @@
 /**
  * UI drill. Uses the production build the way a person does, in a real browser:
- * idea, plan, build, code, run graph and its replay; then preview, GitHub menu and deploy of a finished
- * app; then every page at phone width. Once in daylight and once at night.
+ * idea, plan, build, code, run graph and its replay. At the same time a finished
+ * app: preview, GitHub menu, deploy, commands, comparing two models, and every
+ * page at phone width. Once in daylight and once at night.
  *
  *   bun run build
  *   scripts/run-drill.sh verify-ui WITH_APP=1
  *
  * UI_SHOTS=<folder> keeps screenshots.
  */
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { getCurrentUser } from "@/src/auth";
 import { findBrowser } from "@/src/runtime/verification/evidence";
 import { seedClicker } from "./fixtures/clicker";
@@ -54,7 +55,6 @@ async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void
   const card = page.getByRole("region", { name: "Deployment" });
   await card.getByText("Live", { exact: true }).waitFor();
   await shoot("live");
-  await slashMenu(page, shoot);
 }
 
 /** What "/" offers, by keyboard only, and that a choice really applies. */
@@ -80,6 +80,23 @@ async function slashMenu(page: Page, shoot: Shoot): Promise<void> {
   await box.fill("/rename Renamed by the drill");
   await box.press("Enter");
   await page.getByRole("link", { name: "Renamed by the drill" }).waitFor();
+}
+
+/** Copies the finished app with a second model and shows the two together. */
+async function compareModels(page: Page, shoot: Shoot): Promise<void> {
+  const box = page.getByLabel("Message the agents");
+  await box.fill("/compare");
+  await box.press("Enter");
+  await page.getByLabel("Search compare with").fill("llama");
+  await page.getByRole("option", { name: /^llama3\.2/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Compare" }).waitFor();
+  await page.getByRole("region", { name: /llama3\.2/ }).waitFor();
+  await page.getByLabel("Ask both for a change").fill("Add a reset button");
+  await page.getByLabel("Send").click();
+  // Both were changed and checked again, so both have a picture of their app.
+  await page.getByRole("img", { name: /^The app built by/ }).nth(1).waitFor();
+  await shoot("compare");
 }
 
 /** Holds the build, says something, and sees that an agent read it. */
@@ -115,8 +132,10 @@ async function underTheHood(page: Page, shoot: Shoot): Promise<void> {
 
 /** On a phone nothing may sit outside the screen, where it cannot be reached. */
 async function fitsPhone(page: Page, id: string, shoot: Shoot): Promise<void> {
+  // The drill comes here from a comparison.
+  const comparison = new URL(page.url()).pathname;
   await page.setViewportSize({ width: 360, height: 780 });
-  for (const path of ["/", `/projects/${id}`, "/settings"]) {
+  for (const path of ["/", `/projects/${id}`, "/settings", comparison]) {
     await page.goto(`${APP_URL}${path}`);
     if (path.includes(id)) await page.getByLabel("Close", { exact: true }).waitFor();
     const extra = await page.evaluate(
@@ -131,6 +150,35 @@ async function fitsPhone(page: Page, id: string, shoot: Shoot): Promise<void> {
   }
 }
 
+async function visit(
+  browser: Browser,
+  colorScheme: (typeof SCHEMES)[number],
+  journey: string,
+  walk: (page: Page, shoot: Shoot) => Promise<void>,
+): Promise<void> {
+  const page = await browser.newPage({ colorScheme, viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(LIMIT_MS);
+  page.on("dialog", (dialog) => void dialog.accept());
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const shoot: Shoot = async (name) => {
+    const folder = process.env.UI_SHOTS;
+    if (!folder) return;
+    await page.waitForTimeout(1_500);
+    await page.screenshot({ path: `${folder}/${colorScheme}-${name}.png` });
+  };
+  try {
+    await walk(page, shoot);
+  } catch (error) {
+    // The first failure is the one worth reading.
+    await shoot("failed").catch(() => undefined);
+    throw error;
+  }
+  if (errors.length) throw new Error(`Page errors: ${errors.join("; ")}`);
+  console.log(`[verify-ui] ${colorScheme}: ${journey}`);
+  await page.close();
+}
+
 async function run(): Promise<void> {
   const executablePath = await findBrowser();
   if (!executablePath) throw new Error("No Chromium-family browser found");
@@ -142,31 +190,21 @@ async function run(): Promise<void> {
       const { projectId } = await seedClicker(user.id, `ui-drill-${colorScheme}`, {
         working: true,
       });
-      const page = await browser.newPage({
-        colorScheme,
-        viewport: { width: 1440, height: 900 },
-      });
-      page.setDefaultTimeout(LIMIT_MS);
-      page.on("dialog", (dialog) => void dialog.accept());
-      const errors: string[] = [];
-      page.on("pageerror", (error) => errors.push(error.message));
-      const shoot: Shoot = async (name) => {
-        const folder = process.env.UI_SHOTS;
-        if (!folder) return;
-        await page.waitForTimeout(1_500);
-        await page.screenshot({ path: `${folder}/${colorScheme}-${name}.png` });
-      };
-      try {
-        await ideaToCode(page, shoot);
-        await previewToLive(page, projectId, shoot);
-        await fitsPhone(page, projectId, shoot);
-      } catch (error) {
-        await shoot("failed");
-        throw error;
-      }
-      if (errors.length) throw new Error(`Page errors: ${errors.join("; ")}`);
-      console.log(`[verify-ui] ${colorScheme}: idea, plan, build, code, hood, preview, live, phone`);
-      await page.close();
+      // Two people at once: one starts from an idea, one goes on with an app.
+      await Promise.all([
+        visit(browser, colorScheme, "idea, plan, build, code, hood", ideaToCode),
+        visit(
+          browser,
+          colorScheme,
+          "preview, live, commands, comparison, phone",
+          async (page, shoot) => {
+            await previewToLive(page, projectId, shoot);
+            await slashMenu(page, shoot);
+            await compareModels(page, shoot);
+            await fitsPhone(page, projectId, shoot);
+          },
+        ),
+      ]);
     }));
   } finally {
     await browser.close();

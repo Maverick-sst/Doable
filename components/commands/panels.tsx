@@ -7,7 +7,7 @@ import { Spinner, Switch, cn } from "@/components/ui";
 import { CommandList, moveBy, POPOVER, type ListItem } from "./list";
 import { pluginsOf, switchPlugin, useMcp, useModels, useSkills } from "./use-extensions";
 
-export type PanelName = "model" | "plugins" | "skills";
+export type PanelName = "model" | "compare" | "plugins" | "skills";
 
 interface PanelItem extends ListItem {
   choose: () => void;
@@ -104,16 +104,17 @@ interface PanelProps {
 }
 
 function ModelPanel({
+  label,
   model,
   onModel,
   ...panel
-}: PanelProps & { model: string | null; onModel: (id: string) => void }) {
+}: PanelProps & { label: string; model: string | null; onModel: (id: string) => void }) {
   const { data, error } = useModels();
   const chosen = model ?? data?.current;
   return (
     <Panel
       {...panel}
-      label="Models"
+      label={label}
       error={error}
       items={
         data?.models.map((item) => ({
@@ -190,12 +191,19 @@ export function CommandPanel({
   name,
   model,
   onModel,
+  onCompare,
   ...panel
 }: PanelProps & {
   name: PanelName;
   model: string | null;
-  onModel: (id: string) => void;
+  onModel?: (id: string) => void;
+  onCompare?: (id: string) => void;
 }) {
-  if (name === "model") return <ModelPanel {...panel} model={model} onModel={onModel} />;
+  if (name === "model" && onModel) {
+    return <ModelPanel {...panel} label="Models" model={model} onModel={onModel} />;
+  }
+  if (name === "compare" && onCompare) {
+    return <ModelPanel {...panel} label="Compare with" model={model} onModel={onCompare} />;
+  }
   return name === "plugins" ? <PluginPanel {...panel} /> : <SkillPanel {...panel} />;
 }

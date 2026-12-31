@@ -75,6 +75,8 @@ jobs:
               scripts/run-drill.sh verify-memory
               scripts/run-drill.sh verify-extensions DOABLE_HOME="$(mktemp -d)"
               scripts/run-drill.sh verify-temporal
+              scripts/run-drill.sh verify-compare
+              node scripts/verify-replay.mjs
               scripts/run-drill.sh verify-failure MOCK_FAIL_NODE=PLANNER
               scripts/run-drill.sh verify-resume MOCK_FAIL_NODE=PLANNER MOCK_FAIL_TIMES=3
               scripts/run-drill.sh verify-budget MOCK_NEVER_COMPLETE=1 NODE_MAX_ITERATIONS=3

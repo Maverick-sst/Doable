@@ -39,6 +39,8 @@ export async function GET(
       archivedAt: true,
       workspacePath: true,
       model: true,
+      branchedFromId: true,
+      branches: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
       files: {
         orderBy: { path: "asc" },
         select: {

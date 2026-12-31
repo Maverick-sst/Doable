@@ -98,10 +98,23 @@ Type `/` in the chat box. The list only shows what makes sense right now.
 | `/skills` | Turn skills on or off. |
 | `/build`, `/pause`, `/continue`, `/resume`, `/stop` | Control the build. |
 | `/check` | Run the app and test it. |
+| `/compare` | Let a second model do the same work, side by side. |
+| `/fork` | Copy the project to try something else. |
 | `/compact` | Give agents a summary in place of the older messages. The chat keeps them. |
 | `/preview`, `/code`, `/agents`, `/deploy`, `/github` | Open that view. |
 | `/download`, `/rename <name>`, `/new`, `/settings` | The rest. |
 | `/<skill> <message>` | Ask for a skill by name. |
+
+## Comparing two models
+
+`/compare` copies the project and gives the copy the model you pick. With a plan
+that is not built yet, both start building. With a finished app, ask both for the
+same change from the comparison page. It shows what works, time at work, tokens,
+cost and size since the two parted; `/results` opens it again.
+
+The copy has the conversation, plan, criteria and files. Deployments, checks,
+the GitHub link and what agents remembered stay with the original. Cost needs a
+price in `.env`; without one it says so.
 
 ## Plug-ins (MCP servers)
 

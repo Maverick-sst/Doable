@@ -147,6 +147,11 @@ export function Workspace({ projectId }: { projectId: string }) {
     setView("details");
   }
 
+  async function branch(model: string | null, compare: boolean): Promise<void> {
+    const id = await project.branch(model, compare);
+    if (id) router.push(compare ? `/compare/${id}` : `/projects/${id}`);
+  }
+
   const strip = stripText(project);
   const url = previewUrl(source, snapshot?.verification ?? null, snapshot?.items ?? [], now);
   const working = project.building || project.checking || project.deploying;
@@ -156,6 +161,10 @@ export function Workspace({ projectId }: { projectId: string }) {
     0,
   );
   const version = `${steps ?? 0}-${snapshot?.status.status ?? ""}`;
+
+  // A plan or a finished app can be copied; work in progress cannot.
+  const canBranch = project.planReady || (snapshot?.status.status === "IDLE" && !working);
+  const comparisonId = snapshot?.comparisonId;
 
   // Only what makes sense right now is offered.
   const commands: Command[] = [
@@ -212,6 +221,25 @@ export function Workspace({ projectId }: { projectId: string }) {
             hint: "Save as ZIP",
             aliases: ["export", "zip"],
             run: () => window.location.assign(`/api/projects/${projectId}/export`),
+          },
+        ]
+      : []),
+    ...(comparisonId
+      ? [
+          {
+            name: "results",
+            hint: "Open the latest comparison",
+            run: () => router.push(`/compare/${comparisonId}`),
+          },
+        ]
+      : []),
+    ...(canBranch
+      ? [
+          {
+            name: "fork",
+            hint: "Copy this project to try something else",
+            aliases: ["copy", "branch"],
+            run: () => void branch(null, false),
           },
         ]
       : []),
@@ -320,6 +348,7 @@ export function Workspace({ projectId }: { projectId: string }) {
           commands={commands}
           model={snapshot?.model ?? null}
           onModel={(model) => void project.change({ model })}
+          onCompare={canBranch ? (model) => void branch(model, true) : undefined}
           mode={project.planning ? project.mode : undefined}
           onModeChange={project.setMode}
           extras={
