@@ -61,6 +61,8 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/cognition/node-executor.ts` | Bounded node execution; no orchestration events. |
 | `src/runtime/state` | One idempotent failure/success/cancel/retry/pause transition. |
 | `src/runtime/mcp` | The user's MCP servers: settings, connections, and what agents may call. |
+| `src/runtime/branch` | Copies a project with its conversation, plan, criteria and files. |
+| `src/runtime/comparison` | Measures a project and its copy the same way. |
 | `src/runtime/compaction` | Puts a summary in place of older messages in what agents read. |
 | `src/runtime/skills` | The user's skills, listed and loaded on demand. |
 | `src/runtime/control` | What agents ask between model calls: hold, stop, or a new note from the user. |

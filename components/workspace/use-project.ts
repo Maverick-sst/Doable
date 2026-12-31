@@ -16,6 +16,8 @@ interface Snapshot {
   revision: number;
   name: string;
   model: string | null;
+  /** The copy to open the latest comparison with. */
+  comparisonId: string | null;
   status: ProjectStatus;
   items: TimelineItem[];
   verification: Verification | null;
@@ -49,8 +51,17 @@ export interface ProjectState {
   check: () => Promise<boolean>;
   /** Shortens what agents read of the conversation. */
   compact: () => Promise<boolean>;
+  /** Copies the project; with `compare`, an unbuilt plan is built in both. */
+  branch: (model: string | null, compare: boolean) => Promise<string | null>;
   change: (change: { name?: string; model?: string }) => Promise<boolean>;
   refresh: () => Promise<void>;
+}
+
+interface ProjectRecord {
+  name: string;
+  model: string | null;
+  branchedFromId: string | null;
+  branches: { id: string }[];
 }
 
 async function readJson<T>(url: string): Promise<T> {
@@ -81,7 +92,7 @@ export function useProject(projectId: string): ProjectState {
     loading.current = true;
     try {
       const [project, status, timeline, checks] = await Promise.all([
-        readJson<{ project: { name: string; model: string | null } }>(base),
+        readJson<{ project: ProjectRecord }>(base),
         readJson<ProjectStatus>(`${base}/status`),
         readJson<{ items: TimelineItem[] }>(`${base}/timeline`),
         readJson<{ verification: Verification | null; criteria: Criterion[] }>(
@@ -92,6 +103,8 @@ export function useProject(projectId: string): ProjectState {
         revision: (previous?.revision ?? 0) + 1,
         name: project.project.name,
         model: project.project.model,
+        comparisonId:
+          project.project.branches[0]?.id ?? (project.project.branchedFromId ? projectId : null),
         status,
         items: timeline.items,
         verification: checks.verification,
@@ -255,6 +268,13 @@ export function useProject(projectId: string): ProjectState {
     pause: async (value) => (await post("pause", { paused: value })) !== null,
     check: async () => (await post("verifications")) !== null,
     compact: async () => (await post("compact")) !== null,
+    branch: async (model, compare) =>
+      (
+        await post<{ projectId: string }>("branch", {
+          model,
+          buildBoth: compare ? APPROVAL : undefined,
+        })
+      )?.projectId ?? null,
     change: async (value) => (await post("", value, "PATCH")) !== null,
     refresh,
   };

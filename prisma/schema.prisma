@@ -188,7 +188,12 @@ model Project {
   githubPushes  GitHubPush[]
   criteria       AcceptanceCriterion[]
   deployments    Deployment[]
+  /// The project this one was copied from, to compare the two.
+  branchedFromId String?
+  branchedFrom   Project?  @relation("Branches", fields: [branchedFromId], references: [id], onDelete: SetNull)
+  branches       Project[] @relation("Branches")
 
+  @@index([branchedFromId])
   @@index([userId, status])
 }
 
