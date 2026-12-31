@@ -10,6 +10,7 @@ import {
   SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENGINEER_SYSTEM_PROMPT,
+  CHANGE_PLANNER_SYSTEM_PROMPT,
   QA_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
 } from "@/src/cognition/prompts";
@@ -37,6 +38,7 @@ const EXPECTED_AGENTS: AgentType[] = [
   "RESEARCHER",
   "PRD_REVIEWER",
   "STAFF_ENGINEER",
+  "CHANGE_PLANNER",
   "SCAFFOLD_ENG",
   "FRONTEND_ENG",
   "BACKEND_ENG",
@@ -49,6 +51,7 @@ const PROMPTS: Record<AgentType, string> = {
   RESEARCHER: RESEARCHER_SYSTEM_PROMPT,
   PRD_REVIEWER: PRD_REVIEWER_SYSTEM_PROMPT,
   STAFF_ENGINEER: STAFF_ENGINEER_SYSTEM_PROMPT,
+  CHANGE_PLANNER: CHANGE_PLANNER_SYSTEM_PROMPT,
   SCAFFOLD_ENG: SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENG: FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENG: BACKEND_ENGINEER_SYSTEM_PROMPT,
@@ -61,6 +64,7 @@ const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
   RESEARCHER: NodeType.RESEARCH,
   PRD_REVIEWER: NodeType.PRD_REVIEWER,
   STAFF_ENGINEER: NodeType.PLANNER,
+  CHANGE_PLANNER: NodeType.CHANGE_PLANNER,
   SCAFFOLD_ENG: NodeType.SCAFFOLD,
   FRONTEND_ENG: NodeType.FRONTEND_ENG,
   BACKEND_ENG: NodeType.BACKEND_ENG,
@@ -170,6 +174,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
       "RESEARCHER",
       "PRD_REVIEWER",
       "STAFF_ENGINEER",
+      "CHANGE_PLANNER",
     ] as AgentType[]) {
       const config = await agentConfigProvider.resolve({ agentType });
       expect(config.toolPolicy.eligibleTools).toEqual([]);
@@ -204,6 +209,7 @@ describe("Model policy (preferences only, no provider)", () => {
       RESEARCHER: "reasoning",
       PRD_REVIEWER: "reasoning",
       STAFF_ENGINEER: "planning",
+      CHANGE_PLANNER: "planning",
       SCAFFOLD_ENG: "implementation",
       FRONTEND_ENG: "implementation",
       BACKEND_ENG: "implementation",

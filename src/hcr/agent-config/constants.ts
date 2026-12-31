@@ -8,4 +8,4 @@ export const AGENT_CONFIG_SCHEMA_VERSION = "2";
  * Version recorded on every node that runs an agent from this catalog.
  * Bump when identity, instructions, policies, or output contracts change.
  */
-export const AGENT_CATALOG_VERSION = "2.3.0";
+export const AGENT_CATALOG_VERSION = "2.4.0";

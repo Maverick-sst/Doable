@@ -7,13 +7,34 @@ import {
   WorkflowType,
   WorkflowStatus,
   ExecutionStatus,
+  VerificationStatus,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { hasFinishedBuild } from "./change-run";
 
 export class BuildNotReadyError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "BuildNotReadyError";
+  }
+}
+
+/** A report older than this belongs to a check that died. */
+const CHECK_STALE_MS = 2 * 60 * 60 * 1000;
+
+/** Repair and an engineer must never edit the same files at the same time. */
+export async function assertNotBeingChecked(projectId: string): Promise<void> {
+  const checking = await prisma.verificationReport.count({
+    where: {
+      projectId,
+      status: VerificationStatus.RUNNING,
+      createdAt: { gt: new Date(Date.now() - CHECK_STALE_MS) },
+    },
+  });
+  if (checking > 0) {
+    throw new BuildNotReadyError(
+      "The app is being checked. Wait for the check to finish, then try again",
+    );
   }
 }
 
@@ -53,6 +74,11 @@ export async function startHcrRun(
     );
   }
 
+  await assertNotBeingChecked(input.projectId);
+  const firstNode = (await hasFinishedBuild(input.projectId))
+    ? NodeType.CHANGE_PLANNER
+    : NodeType.ARCHITECT;
+
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.updateMany({
       where: {
@@ -88,7 +114,7 @@ export async function startHcrRun(
     const node = await tx.node.create({
       data: {
         executionId: execution.id,
-        type: NodeType.ARCHITECT,
+        type: firstNode,
         status: NodeStatus.CREATED,
         order: 1,
       },
@@ -121,7 +147,7 @@ export async function startHcrRun(
           executionId: execution.id,
           nodeId: node.id,
           type: "node.created",
-          payload: { nodeId: node.id, type: NodeType.ARCHITECT, order: 1 },
+          payload: { nodeId: node.id, type: firstNode, order: 1 },
         },
       ],
     });

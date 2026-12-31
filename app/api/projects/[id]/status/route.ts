@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { WorkflowType } from "@prisma/client";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
+import { hasFinishedBuild } from "@/src/runtime/workflows/hcr/change-run";
 
 export async function GET(
   _request: Request,
@@ -28,7 +29,8 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  const [latestBuild, latestDiscovery] = await Promise.all([
+  const [built, latestBuild, latestDiscovery] = await Promise.all([
+    hasFinishedBuild(projectId),
     prisma.workflow.findFirst({
       where: { projectId, type: WorkflowType.HCR },
       orderBy: { createdAt: "desc" },
@@ -86,6 +88,8 @@ export async function GET(
 
   return NextResponse.json({
     status: project.status,
+    /** True once a build finished: the next prompt is a change. */
+    built,
     failureReason: project.failureReason,
     updatedAt: project.updatedAt,
     latestWorkflow: latestBuild

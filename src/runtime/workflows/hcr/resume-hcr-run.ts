@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AGENT_REGISTRY } from "@/src/cognition/agent-registry";
+import { assertNotBeingChecked } from "./start-hcr-workflow";
 
 export class ResumeNotAvailableError extends Error {
   constructor(message: string) {
@@ -186,6 +187,7 @@ export async function resumeHcrRun(
   input: ResumeHcrRunInput,
 ): Promise<ResumeHcrRunResult> {
   const { target } = input;
+  await assertNotBeingChecked(input.projectId);
 
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.updateMany({

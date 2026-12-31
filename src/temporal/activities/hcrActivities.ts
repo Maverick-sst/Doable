@@ -5,7 +5,11 @@ import { AGENT_REGISTRY } from "@/src/cognition/agent-registry";
 import { executeNode } from "@/src/cognition/node-executor";
 import { releaseCheckSandbox } from "@/src/runtime/checks";
 import { clearTurns } from "@/src/runtime/turns";
-import { nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
+import {
+  adaptNodeForChange,
+  findChangeSuccessors,
+} from "@/src/runtime/workflows/hcr/change-run";
+import { HCR_NODE_ORDER, nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
 import {
   completeExecution,
   completeExecutionPartially,
@@ -28,52 +32,7 @@ import type {
 } from "../contracts/hcr";
 import { isHcrDomainFailure } from "../contracts/hcr";
 import { startMemoryCurationWorkflow } from "../memory-client";
-import { HEARTBEAT_INTERVAL_MS as HEARTBEAT_INTERVAL } from "@/src/runtime/budgets";
-
-const HEARTBEAT_INTERVAL_MS = HEARTBEAT_INTERVAL;
-
-/**
- * Heartbeat lease renewal around a long, non-interruptible operation (LLM
- * waits). The wrapped function runs to completion regardless — heartbeats
- * cannot abort an in-flight provider call — but while they arrive the server
- * treats the activity as alive instead of falsely timing it out, and worker
- * loss becomes detectable at the heartbeat timeout. Attempt forensics that
- * used to depend on lossy history exports now also live in worker logs via
- * the start/finish lines this helper emits.
- */
-async function withHeartbeat<T>(
-  label: string,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const attempt = Context.current().info.attempt;
-  const startedAt = Date.now();
-  console.log(`[hcr-activity] start ${label} attempt=${attempt}`);
-  const timer = setInterval(() => {
-    try {
-      Context.current().heartbeat({ label, attempt });
-    } catch {
-      // Activity context gone (shutdown path); the operation itself still
-      // runs to completion and reports normally on settle.
-    }
-  }, HEARTBEAT_INTERVAL_MS);
-  try {
-    const result = await fn();
-    console.log(
-      `[hcr-activity] finish ${label} attempt=${attempt} ` +
-        `elapsedMs=${Date.now() - startedAt}`,
-    );
-    return result;
-  } catch (error) {
-    console.log(
-      `[hcr-activity] error ${label} attempt=${attempt} ` +
-        `elapsedMs=${Date.now() - startedAt} ` +
-        `message=${error instanceof Error ? error.message : String(error)}`,
-    );
-    throw error;
-  } finally {
-    clearInterval(timer);
-  }
-}
+import { withHeartbeat } from "./heartbeat";
 
 /**
  * Read-only validation that the Doable rows referenced by Temporal exist and
@@ -317,6 +276,12 @@ export async function runHcrNodeActivity(
 
   let result: Awaited<ReturnType<typeof executeNode>>;
   try {
+    const adapted = await adaptNodeForChange({
+      projectId: identity.projectId,
+      workflowId: identity.workflowId,
+      prompt,
+      nodeConfig,
+    });
     // Heartbeats renew the server lease during slow-provider LLM waits so a
     // live-but-slow call is not falsely timed out. They cannot abort the
     // in-flight call — a past-lease completion still writes (parked caveat).
@@ -327,9 +292,9 @@ export async function runHcrNodeActivity(
         workflowId: identity.workflowId,
         executionId: identity.executionId,
         nodeId: identity.nodeId,
-        prompt,
+        prompt: adapted.prompt,
         inputArtifactId: inputArtifactId ?? null,
-        nodeConfig,
+        nodeConfig: adapted.nodeConfig,
         attempt: Context.current().info.attempt,
       }),
     );
@@ -383,7 +348,22 @@ export async function createNextHcrNodes(
     );
   }
 
-  const transition = nextTransition(completedNode);
+  let transition = nextTransition(completedNode);
+  if (transition) {
+    const successors = await findChangeSuccessors(
+      identity.workflowId,
+      completedNode.type,
+    );
+    if (successors) {
+      transition =
+        successors.length > 0
+          ? {
+              nextNodes: successors,
+              order: HCR_NODE_ORDER[successors[0]] ?? transition.order,
+            }
+          : null;
+    }
+  }
 
   if (!transition) {
     if (outputArtifactType === null) {

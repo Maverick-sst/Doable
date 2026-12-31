@@ -183,6 +183,55 @@ export const ExecutionPlanSchema = z.object({
   }
 });
 
+const ChangeTaskSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().min(1),
+  filesToCreate: z.array(PathSchema).default([]),
+  filesToModify: z.array(PathSchema).default([]),
+  filesToDelete: z.array(PathSchema).default([]),
+  dependencies: z.array(z.string()).default([]),
+  acceptanceCriteria: z.array(z.string()).default([]),
+});
+
+export const ChangePlanSchema = z.object({
+  summary: z.string().min(1),
+  sharedTasks: z.array(ChangeTaskSchema).default([]),
+  frontendTasks: z.array(ChangeTaskSchema).default([]),
+  backendTasks: z.array(ChangeTaskSchema).default([]),
+  criteria: z.object({
+    add: z.array(
+      z.object({
+        feature: z.string().min(1),
+        acceptanceCriteria: z.array(z.string().min(1)).min(1),
+        priority: z.enum(["must-have", "should-have", "nice-to-have"]),
+      })
+    ).default([]),
+    remove: z.array(z.string()).default([]),
+  }).default({ add: [], remove: [] }),
+}).superRefine((plan, context) => {
+  const tasks = [...plan.sharedTasks, ...plan.frontendTasks, ...plan.backendTasks];
+  if (tasks.length === 0) {
+    context.addIssue({ code: "custom", message: "The plan must have at least one task" });
+  }
+  // Deleting is touching too, so it counts for file ownership.
+  const structure = (list: typeof tasks) =>
+    list.map((task) => ({
+      ...task,
+      filesToModify: [...task.filesToModify, ...task.filesToDelete],
+    }));
+  for (const message of findPlanIssues({
+    sharedTasks: structure(plan.sharedTasks),
+    frontendTasks: structure(plan.frontendTasks),
+    backendTasks: structure(plan.backendTasks),
+    executionOrder: [],
+  })) {
+    context.addIssue({ code: "custom", message });
+  }
+});
+
+export type ChangePlan = z.infer<typeof ChangePlanSchema>;
+
 export function validateArtifact(type: ArtifactType, content: unknown): Record<string, unknown> {
   let result;
   switch (type) {
@@ -200,6 +249,9 @@ export function validateArtifact(type: ArtifactType, content: unknown): Record<s
       break;
     case ArtifactType.EXECUTION_PLAN:
       result = ExecutionPlanSchema.safeParse(content);
+      break;
+    case ArtifactType.CHANGE_PLAN:
+      result = ChangePlanSchema.safeParse(content);
       break;
     default:
       throw new Error(`Unsupported artifact validation type: ${type}`);

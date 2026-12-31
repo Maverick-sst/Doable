@@ -67,6 +67,7 @@ type NodeState = {
 
 type StatusResponse = {
   status: string;
+  built: boolean;
   failureReason: string | null;
   build: {
     workflowId: string;
@@ -210,6 +211,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const [buildPrompt, setBuildPrompt] = useState(
     "Build the approved project. Create the scaffold and implement the execution plan.",
   );
+  const [changePrompt, setChangePrompt] = useState("");
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
   const [selectedFile, setSelectedFile] = useState<FileDetail | null>(null);
   const [fileDraft, setFileDraft] = useState("");
@@ -296,6 +298,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   }, [isRunning, load]);
 
   const verificationRunning = verification?.status === "RUNNING";
+  const isBuilt = status?.built === true;
+  const promptText = isBuilt ? changePrompt : buildPrompt;
 
   useEffect(() => {
     if (!verificationRunning) return;
@@ -372,17 +376,18 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   async function startBuild(event: React.FormEvent) {
     event.preventDefault();
-    if (!buildPrompt.trim()) return;
+    if (!promptText.trim()) return;
     setBusy(true);
     setError(null);
     try {
       const response = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: buildPrompt }),
+        body: JSON.stringify({ prompt: promptText }),
       });
       const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? "Could not start build");
+      setChangePrompt("");
       setTab("build");
       await load(false);
     } catch (cause) {
@@ -773,13 +778,33 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 {activeStatus === "PENDING" || activeStatus === "IDLE" ? (
                   <form className="space-y-2" onSubmit={startBuild}>
                     <Textarea
-                      value={buildPrompt}
-                      onChange={(event) => setBuildPrompt(event.target.value)}
+                      value={promptText}
+                      onChange={(event) =>
+                        isBuilt
+                          ? setChangePrompt(event.target.value)
+                          : setBuildPrompt(event.target.value)
+                      }
                       rows={3}
+                      aria-label={isBuilt ? "Change to make" : "Build instructions"}
+                      placeholder={
+                        isBuilt ? "Describe what should be different" : undefined
+                      }
                     />
-                    <div className="flex justify-end">
-                      <Button type="submit" disabled={busy || !discoveryArtifact}>
-                        {activeStatus === "IDLE" ? "Start iteration" : "Start build"}
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[11px] text-muted">
+                        {verificationRunning
+                          ? "The app is being checked. You can continue when that finishes."
+                          : isBuilt
+                            ? "Only the files this change needs are edited. The app is then checked again."
+                            : ""}
+                      </span>
+                      <Button
+                        type="submit"
+                        disabled={
+                          busy || !discoveryArtifact || verificationRunning || !promptText.trim()
+                        }
+                      >
+                        {isBuilt ? "Make this change" : "Start build"}
                       </Button>
                     </div>
                   </form>
@@ -812,7 +837,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             <Card>
               <CardHeader
                 title="Node timeline"
-                description="Architect → research → PRD → plan → frontend + backend."
+                description="A build runs architect → research → PRD → plan → scaffold → engineers. A change runs its own plan, then only the engineers it needs."
               />
               <CardBody>
                 {nodes.length === 0 ? (

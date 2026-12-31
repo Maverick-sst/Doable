@@ -2,6 +2,7 @@ import { VerificationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { runSandboxVerification } from "@/src/runtime/verification/runner";
 import { runRepair } from "@/src/runtime/repair";
+import { withHeartbeat } from "./heartbeat";
 import type {
   CreateBuildVerificationReportInput,
   CreateBuildVerificationReportOutput,
@@ -28,14 +29,16 @@ function outcome(status: VerificationStatus): VerificationOutcome {
 export async function runVerificationActivity(
   input: RunVerificationActivityInput,
 ): Promise<RunVerificationActivityOutput> {
-  const result = await runSandboxVerification(input.projectId, {
+  const result = await withHeartbeat("verification", () =>
+    runSandboxVerification(input.projectId, {
     reportId: input.reportId ?? undefined,
     parentReportId: input.parentReportId ?? null,
     attempt: input.attempt,
     executionId: input.executionId ?? null,
     nodeId: input.nodeId ?? null,
     keepPreview: input.keepPreview,
-  });
+    }),
+  );
 
   const summary = result.steps
     .map((step) => `${step.name}:${step.status}`)
@@ -47,6 +50,23 @@ export async function runVerificationActivity(
     previewUrl: result.previewUrl,
     summary: `${result.status} ${summary}`.slice(0, 2_000),
   };
+}
+
+/**
+ * Ends a check whose worker died. Without this the report stays RUNNING and
+ * blocks the next build or check.
+ */
+export async function closeInterruptedVerification(input: {
+  projectId: string;
+}): Promise<void> {
+  await prisma.verificationReport.updateMany({
+    where: { projectId: input.projectId, status: VerificationStatus.RUNNING },
+    data: {
+      status: VerificationStatus.BLOCKED,
+      exitCode: 1,
+      output: "The check was interrupted before it finished. Run it again.",
+    },
+  });
 }
 
 export async function createBuildVerificationReport(
@@ -84,12 +104,14 @@ export async function createBuildVerificationReport(
 export async function runRepairActivity(
   input: RunRepairActivityInput,
 ): Promise<RunRepairActivityOutput> {
-  const result = await runRepair({
-    projectId: input.projectId,
-    userId: input.userId,
-    reportId: input.reportId,
-    attempt: input.attempt,
-  });
+  const result = await withHeartbeat("repair", () =>
+    runRepair({
+      projectId: input.projectId,
+      userId: input.userId,
+      reportId: input.reportId,
+      attempt: input.attempt,
+    }),
+  );
 
   return {
     changed: result.changed,

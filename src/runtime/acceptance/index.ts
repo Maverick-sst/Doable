@@ -2,10 +2,14 @@ import { createHash } from "node:crypto";
 import {
   ArtifactType,
   CriterionStatus,
+  WorkflowStatus,
   type AcceptanceCriterion,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ApprovedPRDSchema } from "@/src/cognition/types/artifact-validators";
+import {
+  ApprovedPRDSchema,
+  ChangePlanSchema,
+} from "@/src/cognition/types/artifact-validators";
 
 export const CRITERION_OUTCOMES = ["pass", "fail", "cannot_check"] as const;
 export type CriterionOutcome = (typeof CRITERION_OUTCOMES)[number];
@@ -13,9 +17,8 @@ export type CriterionOutcome = (typeof CRITERION_OUTCOMES)[number];
 const MAX_OBSERVED_CHARS = 1_000;
 
 function criterionKey(feature: string, criterion: string): string {
-  const normal = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
   return createHash("sha256")
-    .update(`${normal(feature)}\n${normal(criterion)}`)
+    .update(`${normalize(feature)}\n${normalize(criterion)}`)
     .digest("hex")
     .slice(0, 32);
 }
@@ -34,33 +37,92 @@ export async function listCriteria(
   });
 }
 
+export interface CriterionText {
+  feature: string;
+  criterion: string;
+  priority: string;
+}
+
+type CriterionSource = {
+  feature: string;
+  acceptanceCriteria: string[];
+  priority: string;
+}[];
+
+function normalize(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** The PRD's criteria with every finished change applied, oldest first. */
+export function mergeCriteria(
+  approved: CriterionSource,
+  changes: { add: CriterionSource; remove: string[] }[],
+): CriterionText[] {
+  const flatten = (source: CriterionSource): CriterionText[] =>
+    source.flatMap(({ feature, acceptanceCriteria, priority }) =>
+      acceptanceCriteria
+        .filter((criterion) => criterion.trim())
+        .map((criterion) => ({ feature, criterion, priority })),
+    );
+  let current = flatten(approved);
+  for (const change of changes) {
+    const removed = new Set(change.remove.map(normalize));
+    current = [
+      ...current.filter((item) => !removed.has(normalize(item.criterion))),
+      ...flatten(change.add),
+    ];
+  }
+  const unique = new Map(
+    current.map((item) => [criterionKey(item.feature, item.criterion), item]),
+  );
+  return [...unique.values()];
+}
+
+/** What the app must do now: the approved PRD plus finished changes. */
+export async function currentCriteria(
+  projectId: string,
+): Promise<CriterionText[]> {
+  const artifact = await prisma.artifact.findFirst({
+    where: { projectId, type: ArtifactType.APPROVED_PRD },
+    orderBy: { version: "desc" },
+    select: { content: true, createdAt: true },
+  });
+  const prd = ApprovedPRDSchema.safeParse(artifact?.content);
+  if (!artifact || !prd.success) return [];
+
+  const plans = await prisma.artifact.findMany({
+    where: {
+      projectId,
+      type: ArtifactType.CHANGE_PLAN,
+      createdAt: { gt: artifact.createdAt },
+      workflow: { status: WorkflowStatus.COMPLETED },
+    },
+    orderBy: { version: "asc" },
+    select: { content: true },
+  });
+  return mergeCriteria(
+    prd.data.validatedRequirements,
+    plans.flatMap(({ content }) => {
+      const plan = ChangePlanSchema.safeParse(content);
+      return plan.success ? [plan.data.criteria] : [];
+    }),
+  );
+}
+
 /**
- * Makes the stored list match the approved PRD and puts every criterion back
- * to FAILING. A pass only ever describes the exact snapshot it was seen on.
+ * Makes the stored list match the current criteria and puts every one back to
+ * FAILING. A pass only ever describes the exact snapshot it was seen on.
  */
 export async function resetCriteria(
   projectId: string,
 ): Promise<AcceptanceCriterion[]> {
-  const artifact = await prisma.artifact.findFirst({
-    where: { projectId, type: ArtifactType.APPROVED_PRD },
-    orderBy: { version: "desc" },
-    select: { content: true },
-  });
-  const prd = ApprovedPRDSchema.safeParse(artifact?.content);
-  if (!prd.success) return [];
-
-  const wanted = new Map<
-    string,
-    { feature: string; criterion: string; priority: string }
-  >();
-  for (const { feature, acceptanceCriteria, priority } of prd.data
-    .validatedRequirements) {
-    for (const criterion of acceptanceCriteria) {
-      if (!criterion.trim()) continue;
-      const key = criterionKey(feature, criterion);
-      if (!wanted.has(key)) wanted.set(key, { feature, criterion, priority });
-    }
-  }
+  const wanted = new Map(
+    (await currentCriteria(projectId)).map((item) => [
+      criterionKey(item.feature, item.criterion),
+      item,
+    ]),
+  );
+  if (wanted.size === 0) return [];
 
   await prisma.$transaction(async (tx) => {
     await tx.acceptanceCriterion.deleteMany({
