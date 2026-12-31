@@ -44,7 +44,7 @@ const { runHcrNodeActivity } = wf.proxyActivities<
   retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS },
 });
 
-// Tool-call nodes (FRONTEND_ENG / BACKEND_ENG) loop up to 20 agentic
+// Tool-call nodes (SCAFFOLD / FRONTEND_ENG / BACKEND_ENG) loop over agentic
 // iterations with file I/O; they keep the longer budget. Same activity,
 // same retry parity — only the timeout differs. Heartbeats as above.
 const { runHcrNodeActivity: runHcrToolNode } = wf.proxyActivities<
@@ -88,7 +88,11 @@ const { createBuildVerificationReport } = wf.proxyActivities<
 // deterministic bundle), so the enum members are spelled as literals and
 // asserted to the (type-only, erased) NodeType. Prisma string enums
 // serialize to exactly these values.
-const TOOL_CALL_NODES: NodeType[] = ["FRONTEND_ENG", "BACKEND_ENG"] as NodeType[];
+const TOOL_CALL_NODES = [
+  "SCAFFOLD",
+  "FRONTEND_ENG",
+  "BACKEND_ENG",
+] as NodeType[];
 
 interface PendingNode {
   identity: DoableIdentity;
@@ -103,8 +107,8 @@ interface PendingNode {
  * repeat until finalize.
  *
  * Mirrors the HCR transition graph exactly (`HCR_TRANSITION_MAP`: ARCHITECT →
- * RESEARCH → PRD_REVIEWER → PLANNER → FRONTEND_ENG + BACKEND_ENG in parallel
- * → finalize). The workflow stops issuing work only when the coordinator
+ * RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD → FRONTEND_ENG + BACKEND_ENG in
+ * parallel → finalize). A resume may start at several parallel nodes. The workflow stops issuing work only when the coordinator
  * port says `finalize` (then one guarded finalize call) or `wait` (a peer
  * still running — unreachable in this joined loop, kept for parity).
  *
@@ -136,6 +140,12 @@ export async function hcrWorkflow(
       prompt: input.prompt,
       inputArtifactId: input.inputArtifactId ?? null,
     },
+    ...(validated.peerNodes ?? []).map((peer) => ({
+      identity: { ...baseIdentity, nodeId: peer.nodeId },
+      nodeType: peer.nodeType,
+      prompt: input.prompt,
+      inputArtifactId: input.inputArtifactId ?? null,
+    })),
   ];
 
   const nodesCompleted: string[] = [];

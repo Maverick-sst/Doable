@@ -251,10 +251,14 @@ Start from `.env.example`. The most important groups are:
 ### Build graph
 
 ```text
-ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER
-                                      ├─ FRONTEND_ENG
-                                      └─ BACKEND_ENG
+ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
+                                                 ├─ FRONTEND_ENG
+                                                 └─ BACKEND_ENG
 ```
+
+- `SCAFFOLD` owns root configuration, dependencies and shared files, and must
+  finish before the engineers start in parallel. Plans that give one file two
+  owners, or an engineer root configuration, are rejected at `PLANNER`.
 
 - `hcrWorkflow` owns the durable build and fan-out/join.
 - `verificationWorkflow` runs verification, optional bounded repair, and a fresh

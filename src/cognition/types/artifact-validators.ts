@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ArtifactType } from "@prisma/client";
+import { findPlanIssues } from "../plan-validation";
 
 const PATH_REGEX = /^[A-Za-z0-9._\-/]+$/;
 
@@ -158,6 +159,10 @@ export const ExecutionPlanSchema = z.object({
       id: z.string().min(1),
       title: z.string().min(1),
       description: z.string().min(1),
+      filesToCreate: z.array(PathSchema).default([]),
+      filesToModify: z.array(PathSchema).default([]),
+      dependencies: z.array(z.string()).default([]),
+      acceptanceCriteria: z.array(z.string()).default([]),
     })
   ),
   executionOrder: z.array(
@@ -172,6 +177,10 @@ export const ExecutionPlanSchema = z.object({
     directories: z.array(z.string()),
   }),
   dependencyInstallCommands: z.array(z.string()),
+}).superRefine((plan, context) => {
+  for (const message of findPlanIssues(plan)) {
+    context.addIssue({ code: "custom", message });
+  }
 });
 
 export function validateArtifact(type: ArtifactType, content: unknown): Record<string, unknown> {

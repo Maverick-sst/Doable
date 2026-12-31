@@ -151,7 +151,7 @@ export async function resumeBuild(
   const resumePrompt = composeResumePrompt({
     originalPrompt: input.prompt,
     attempt: input.target.attempt + 1,
-    nodeType: input.target.nodeType,
+    nodeTypes: [input.target.nodeType, ...input.target.peerNodeTypes],
     existingFiles,
   });
 

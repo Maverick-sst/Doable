@@ -5,6 +5,7 @@ import {
   PRD_REVIEWER_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
   RESEARCHER_SYSTEM_PROMPT,
+  SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   STAFF_ENGINEER_SYSTEM_PROMPT,
 } from "@/src/cognition/prompts";
 import { sha256 } from "./hash";
@@ -37,8 +38,24 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
   ARCHITECT: versionedPrompt("architect-system", ARCHITECT_SYSTEM_PROMPT),
   RESEARCHER: versionedPrompt("researcher-system", RESEARCHER_SYSTEM_PROMPT),
   PRD_REVIEWER: versionedPrompt("prd-reviewer-system", PRD_REVIEWER_SYSTEM_PROMPT),
-  STAFF_ENGINEER: versionedPrompt("staff-engineer-system", STAFF_ENGINEER_SYSTEM_PROMPT),
-  FRONTEND_ENG: versionedPrompt("frontend-engineer-system", FRONTEND_ENGINEER_SYSTEM_PROMPT),
-  BACKEND_ENG: versionedPrompt("backend-engineer-system", BACKEND_ENGINEER_SYSTEM_PROMPT),
+  STAFF_ENGINEER: versionedPrompt(
+    "staff-engineer-system",
+    STAFF_ENGINEER_SYSTEM_PROMPT,
+    "1.1.0",
+  ),
+  SCAFFOLD_ENG: versionedPrompt(
+    "scaffold-engineer-system",
+    SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
+  ),
+  FRONTEND_ENG: versionedPrompt(
+    "frontend-engineer-system",
+    FRONTEND_ENGINEER_SYSTEM_PROMPT,
+    "1.1.0",
+  ),
+  BACKEND_ENG: versionedPrompt(
+    "backend-engineer-system",
+    BACKEND_ENGINEER_SYSTEM_PROMPT,
+    "1.1.0",
+  ),
   REPAIR_ENG: versionedPrompt("repair-engineer-system", REPAIR_ENGINEER_SYSTEM_PROMPT),
 };

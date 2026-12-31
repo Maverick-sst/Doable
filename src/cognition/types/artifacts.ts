@@ -130,6 +130,10 @@ export interface ExecutionPlan {
     id: string;
     title: string;
     description: string;
+    filesToCreate: string[];
+    filesToModify: string[];
+    dependencies: string[];
+    acceptanceCriteria: string[];
   }[];
   executionOrder: {
     phase: number;

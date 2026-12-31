@@ -1,7 +1,7 @@
 import type { ArtifactType, NodeType } from "@prisma/client";
 
 /**
- * Explicit cognitive-role identifiers for the six Doable agents (§5A catalog).
+ * Explicit cognitive-role identifiers for the Doable agents (§5A catalog).
  * Deliberately NOT the Prisma `NodeType`: a workflow node is a scheduling
  * unit while an agent type is a cognitive role, and the two diverge today
  * (`NodeType.PLANNER` performs staff-engineer cognition). The node→agent
@@ -13,6 +13,7 @@ export type AgentType =
   | "RESEARCHER"
   | "PRD_REVIEWER"
   | "STAFF_ENGINEER"
+  | "SCAFFOLD_ENG"
   | "FRONTEND_ENG"
   | "BACKEND_ENG"
   | "REPAIR_ENG";

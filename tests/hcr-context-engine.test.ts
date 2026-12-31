@@ -271,6 +271,7 @@ describe("Registry configs keep their current context shape", () => {
 
   test("file-tool nodes keep tree + vector context without history", () => {
     for (const nodeType of [
+      NodeType.SCAFFOLD,
       NodeType.FRONTEND_ENG,
       NodeType.BACKEND_ENG,
       NodeType.REPAIR,

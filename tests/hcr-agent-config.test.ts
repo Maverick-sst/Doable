@@ -7,6 +7,7 @@ import {
   RESEARCHER_SYSTEM_PROMPT,
   PRD_REVIEWER_SYSTEM_PROMPT,
   STAFF_ENGINEER_SYSTEM_PROMPT,
+  SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENGINEER_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
@@ -35,6 +36,7 @@ const EXPECTED_AGENTS: AgentType[] = [
   "RESEARCHER",
   "PRD_REVIEWER",
   "STAFF_ENGINEER",
+  "SCAFFOLD_ENG",
   "FRONTEND_ENG",
   "BACKEND_ENG",
   "REPAIR_ENG",
@@ -45,6 +47,7 @@ const PROMPTS: Record<AgentType, string> = {
   RESEARCHER: RESEARCHER_SYSTEM_PROMPT,
   PRD_REVIEWER: PRD_REVIEWER_SYSTEM_PROMPT,
   STAFF_ENGINEER: STAFF_ENGINEER_SYSTEM_PROMPT,
+  SCAFFOLD_ENG: SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENG: FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENG: BACKEND_ENGINEER_SYSTEM_PROMPT,
   REPAIR_ENG: REPAIR_ENGINEER_SYSTEM_PROMPT,
@@ -55,13 +58,14 @@ const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
   RESEARCHER: NodeType.RESEARCH,
   PRD_REVIEWER: NodeType.PRD_REVIEWER,
   STAFF_ENGINEER: NodeType.PLANNER,
+  SCAFFOLD_ENG: NodeType.SCAFFOLD,
   FRONTEND_ENG: NodeType.FRONTEND_ENG,
   BACKEND_ENG: NodeType.BACKEND_ENG,
   REPAIR_ENG: NodeType.REPAIR,
 };
 
 describe("Agent catalog (§5A/§5G stable state)", () => {
-  test("catalog holds the six build roles plus the bounded repair role", () => {
+  test("catalog holds the build roles plus the bounded repair role", () => {
     expect(Object.keys(AGENT_DEFINITIONS).sort()).toEqual(
       [...EXPECTED_AGENTS].sort(),
     );
@@ -177,6 +181,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
       "mark_complete",
     ];
     for (const agentType of [
+      "SCAFFOLD_ENG",
       "FRONTEND_ENG",
       "BACKEND_ENG",
       "REPAIR_ENG",
@@ -194,6 +199,7 @@ describe("Model policy (preferences only, no provider)", () => {
       RESEARCHER: "reasoning",
       PRD_REVIEWER: "reasoning",
       STAFF_ENGINEER: "planning",
+      SCAFFOLD_ENG: "implementation",
       FRONTEND_ENG: "implementation",
       BACKEND_ENG: "implementation",
       REPAIR_ENG: "implementation",

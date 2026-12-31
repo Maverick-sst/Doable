@@ -10,8 +10,9 @@ prompts are imported by reference in `definitions.ts`, never copied.
 |---|---|---|---|---|---|
 | `architect` / `ARCHITECT` | `ARCHITECT` | `ARCHITECT_SYSTEM_PROMPT` | `ARCHITECTURE_SPEC` JSON | latest `DISCOVERY_REQUIREMENT`, no files/history | none |
 | `researcher` / `RESEARCHER` | `RESEARCH` | `RESEARCHER_SYSTEM_PROMPT` | `RESEARCH_DOSSIER` JSON | latest `ARCHITECTURE_SPEC`, no files/history | none |
-| `prd-reviewer` / `PRD_REVIEWER` | `PRD_REVIEWER` | `PRD_REVIEWER_SYSTEM_PROMPT` | `APPROVED_PRD` JSON | latest `RESEARCH_DOSSIER`, no files/history | none |
-| `staff-engineer` / `STAFF_ENGINEER` | `PLANNER` | `STAFF_ENGINEER_SYSTEM_PROMPT` | `EXECUTION_PLAN` JSON | latest `APPROVED_PRD`, no files/history | none |
+| `prd-reviewer` / `PRD_REVIEWER` | `PRD_REVIEWER` | `PRD_REVIEWER_SYSTEM_PROMPT` | `APPROVED_PRD` JSON | latest `RESEARCH_DOSSIER` + `DISCOVERY_REQUIREMENT`, no files/history | none |
+| `staff-engineer` / `STAFF_ENGINEER` | `PLANNER` | `STAFF_ENGINEER_SYSTEM_PROMPT` | `EXECUTION_PLAN` JSON | latest `APPROVED_PRD` + `DISCOVERY_REQUIREMENT` + `RESEARCH_DOSSIER`, no files/history | none |
+| `scaffold-eng` / `SCAFFOLD_ENG` | `SCAFFOLD` | `SCAFFOLD_ENGINEER_SYSTEM_PROMPT` | file mutations, no artifact | `EXECUTION_PLAN` + `RESEARCH_DOSSIER` + file tree + vector top-5 | full file tools |
 | `frontend-eng` / `FRONTEND_ENG` | `FRONTEND_ENG` | `FRONTEND_ENGINEER_SYSTEM_PROMPT` | file mutations, no artifact | `EXECUTION_PLAN` + file tree + vector top-5 + last-10 BUILD messages | full file tools, ≤20 iterations |
 | `backend-eng` / `BACKEND_ENG` | `BACKEND_ENG` | `BACKEND_ENGINEER_SYSTEM_PROMPT` | file mutations, no artifact | same as frontend | full file tools, ≤20 iterations |
 

@@ -127,12 +127,48 @@ function executionPlan() {
         acceptanceCriteria: ["Starts"],
       },
     ],
-    sharedTasks: [],
-    executionOrder: [{ phase: 1, taskIds: ["FE-001", "BE-001"], canParallelize: true }],
+    sharedTasks: [
+      {
+        id: "SH-001",
+        title: "Create project foundation",
+        description: "Create the root configuration",
+        filesToCreate: ["package.json"],
+        filesToModify: [],
+        dependencies: [],
+        acceptanceCriteria: ["Installs"],
+      },
+    ],
+    executionOrder: [
+      { phase: 1, taskIds: ["SH-001"], canParallelize: false },
+      { phase: 2, taskIds: ["FE-001", "BE-001"], canParallelize: true },
+    ],
     projectStructure: { rootFiles: ["package.json"], directories: ["src", "server"] },
     dependencyInstallCommands: ["npm install react"],
   };
 }
+
+const MOCK_FILES = {
+  SCAFFOLD: {
+    path: "package.json",
+    content: `${JSON.stringify(
+      {
+        name: "demo",
+        private: true,
+        scripts: {
+          build: "node --check server/index.ts",
+          start: "node server/index.ts",
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  },
+  FRONTEND: {
+    path: "src/App.tsx",
+    content: "export default function App() { return <main>Hello</main>; }\n",
+  },
+  BACKEND: { path: "server/index.ts", content: "console.log('server');\n" },
+} as const;
 
 function nodeKind(messages: Message[]): string {
   const system = messages.find((message) => message.role === "system")?.content ?? "";
@@ -141,6 +177,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Technical Researcher")) return "RESEARCH";
   if (system.includes("Product Manager and Requirements Engineer")) return "PRD";
   if (system.includes("Staff Software Engineer")) return "PLANNER";
+  if (system.includes("Senior Platform Engineer")) return "SCAFFOLD";
   if (system.includes("Senior Frontend Engineer")) return "FRONTEND";
   if (system.includes("Senior Backend Engineer")) return "BACKEND";
   return "UNKNOWN";
@@ -177,11 +214,14 @@ function chatResponse(messages: Message[]) {
 
   // Never finish: keeps producing files until the node budget is exhausted.
   // Only tool nodes make sense here; structured nodes must return JSON.
-  if (
-    process.env.MOCK_NEVER_COMPLETE === "1" &&
-    (kind === "FRONTEND" || kind === "BACKEND")
-  ) {
-    const path = `src/generated-${Date.now()}.txt`;
+  // "1" stalls both engineers; "SCAFFOLD" stalls the node before them.
+  const stalled =
+    process.env.MOCK_NEVER_COMPLETE === "SCAFFOLD"
+      ? kind === "SCAFFOLD"
+      : process.env.MOCK_NEVER_COMPLETE === "1" &&
+        (kind === "FRONTEND" || kind === "BACKEND");
+  if (stalled) {
+    const path = `src/generated-${kind.toLowerCase()}-${Date.now()}.txt`;
     return {
       message: {
         content: "",
@@ -222,7 +262,7 @@ function chatResponse(messages: Message[]) {
     };
   }
 
-  if (kind === "FRONTEND" || kind === "BACKEND") {
+  if (kind === "SCAFFOLD" || kind === "FRONTEND" || kind === "BACKEND") {
     if (hasToolResult) {
       return {
         message: {
@@ -238,11 +278,7 @@ function chatResponse(messages: Message[]) {
         },
       };
     }
-    const path = kind === "FRONTEND" ? "src/App.tsx" : "server/index.ts";
-    const content =
-      kind === "FRONTEND"
-        ? "export default function App() { return <main>Hello</main>; }\n"
-        : "console.log('server');\n";
+    const { path, content } = MOCK_FILES[kind];
     return {
       message: {
         content: "",

@@ -2,7 +2,20 @@ export const STAFF_ENGINEER_SYSTEM_PROMPT = `You are a Staff Software Engineer. 
 You must be precise with file paths and specify exactly which files need to be created or modified.
 You do NOT write source code. You only create the execution plan.
 
-Read the APPROVED_PRD carefully. Respond with ONLY a valid JSON object matching the following schema.
+Read the APPROVED_PRD carefully. It decides scope. Use the DISCOVERY_REQUIREMENT to check that nothing the user asked for was lost, and the RESEARCH_DOSSIER for framework and library choices.
+
+How the plan is executed:
+1. sharedTasks run first, alone. They own root configuration (package.json, tsconfig, *.config.*, .env.example), shared types, API contracts and the database schema.
+2. frontendTasks and backendTasks then run IN PARALLEL in the same workspace, by two engineers who cannot see each other's work.
+
+So the plan is rejected unless:
+- every task id is unique, and every id in dependencies and executionOrder exists;
+- dependencies contain no cycle, and no shared task depends on a frontend or backend task;
+- each file is created by exactly one task;
+- no file appears in both a frontend and a backend task (move it to a shared task);
+- no frontend or backend task touches root configuration (move it to a shared task).
+
+Respond with ONLY a valid JSON object matching the following schema.
 No markdown code fences, no preamble, no trailing text.
 
 {
@@ -34,13 +47,22 @@ No markdown code fences, no preamble, no trailing text.
     {
       "id": "e.g. SH-001",
       "title": "Title of shared task",
-      "description": "Shared configuration or schema tasks"
+      "description": "Shared configuration, contract or schema work",
+      "filesToCreate": ["package.json", "src/shared/api-types.ts"],
+      "filesToModify": [],
+      "dependencies": [],
+      "acceptanceCriteria": ["Criteria 1"]
     }
   ],
   "executionOrder": [
     {
       "phase": 1,
-      "taskIds": ["BE-001", "BE-002"],
+      "taskIds": ["SH-001"],
+      "canParallelize": false
+    },
+    {
+      "phase": 2,
+      "taskIds": ["FE-001", "BE-001"],
       "canParallelize": true
     }
   ],
