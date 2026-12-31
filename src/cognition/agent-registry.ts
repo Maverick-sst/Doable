@@ -39,7 +39,12 @@ const CONTEXT_CONTRACTS: NodeContextContract[] = [
   {
     nodeType: NodeType.PRD_REVIEWER,
     context: {
-      consumedArtifactTypes: [ArtifactType.RESEARCH_DOSSIER],
+      // The original requirements ride along so an upstream summary cannot
+      // silently drop something the user asked for.
+      consumedArtifactTypes: [
+        ArtifactType.RESEARCH_DOSSIER,
+        ArtifactType.DISCOVERY_REQUIREMENT,
+      ],
       includeFileTree: false,
       includeVectorSearch: false,
       includeMessageHistory: false,
@@ -48,9 +53,25 @@ const CONTEXT_CONTRACTS: NodeContextContract[] = [
   {
     nodeType: NodeType.PLANNER,
     context: {
-      consumedArtifactTypes: [ArtifactType.APPROVED_PRD],
+      consumedArtifactTypes: [
+        ArtifactType.APPROVED_PRD,
+        ArtifactType.DISCOVERY_REQUIREMENT,
+        ArtifactType.RESEARCH_DOSSIER,
+      ],
       includeFileTree: false,
       includeVectorSearch: false,
+      includeMessageHistory: false,
+    },
+  },
+  {
+    nodeType: NodeType.SCAFFOLD,
+    context: {
+      consumedArtifactTypes: [
+        ArtifactType.EXECUTION_PLAN,
+        ArtifactType.RESEARCH_DOSSIER,
+      ],
+      includeFileTree: true,
+      includeVectorSearch: true,
       includeMessageHistory: false,
     },
   },

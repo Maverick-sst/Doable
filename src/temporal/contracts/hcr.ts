@@ -31,6 +31,11 @@ export interface ValidatedHcrContext {
   doableNodeId: string;
   /** Node type of the referenced row — seeds the generic execution loop. */
   nodeType: NodeType;
+  /**
+   * Other not-yet-started nodes at the same position, run alongside it.
+   * Optional because workflow histories recorded before v1.3 lack it.
+   */
+  peerNodes?: { nodeId: string; nodeType: NodeType }[];
   executionStatus: string;
   nodeStatus: string;
 }
@@ -149,7 +154,7 @@ export interface HcrNodeActivityResult {
   doableNodeId: string;
   nodeType: NodeType;
   artifactId: string | null;
-  /** Null for file-mutation nodes (FRONTEND_ENG / BACKEND_ENG). */
+  /** Null for file-mutation nodes (SCAFFOLD and both engineers). */
   artifactType: ArtifactType | null;
   /**
    * True when the node stopped on a budget rather than finishing. The work

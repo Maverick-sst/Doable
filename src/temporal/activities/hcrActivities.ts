@@ -3,7 +3,7 @@ import { NodeStatus, NodeType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AGENT_REGISTRY } from "@/src/cognition/agent-registry";
 import { executeNode } from "@/src/cognition/node-executor";
-import { HCR_TRANSITION_MAP } from "@/src/runtime/workflows/hcr/transition-map";
+import { nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
 import {
   completeExecution,
   completeExecutionPartially,
@@ -101,10 +101,7 @@ export async function validateHcrContext(
       where: { id: executionId },
       include: {
         workflow: { include: { project: { select: { id: true, userId: true } } } },
-        nodes: {
-          where: { id: nodeId },
-          select: { id: true, status: true, type: true },
-        },
+        nodes: { select: { id: true, status: true, type: true, order: true } },
       },
     });
   } catch (error) {
@@ -137,7 +134,7 @@ export async function validateHcrContext(
     );
   }
 
-  const node = execution.nodes[0];
+  const node = execution.nodes.find((entry) => entry.id === nodeId);
   if (!node) {
     throw ApplicationFailure.nonRetryable(
       `Node ${nodeId} not found in execution ${executionId}`,
@@ -145,12 +142,24 @@ export async function validateHcrContext(
     );
   }
 
+  // A resumed attempt can start at several parallel nodes, for example when
+  // both engineers stopped on their budget.
+  const peerNodes = execution.nodes
+    .filter(
+      (entry) =>
+        entry.id !== node.id &&
+        entry.order === node.order &&
+        entry.status === NodeStatus.CREATED,
+    )
+    .map((entry) => ({ nodeId: entry.id, nodeType: entry.type }));
+
   return {
     doableProjectId: projectId,
     doableWorkflowId: workflowId,
     doableExecutionId: executionId,
     doableNodeId: node.id,
     nodeType: node.type,
+    peerNodes,
     executionStatus: execution.status,
     nodeStatus: node.status,
   };
@@ -257,7 +266,7 @@ export async function runArchitectNode(
  * existing `executeNode` + `AGENT_REGISTRY` entry own all cognition, Temporal
  * owns sequencing/timeout/retry/recovery/correlation. Covers structured_json
  * nodes (RESEARCH, PRD_REVIEWER, PLANNER) and tool_calls nodes
- * (FRONTEND_ENG, BACKEND_ENG) uniformly — `executeNode` already branches on
+ * (SCAFFOLD, FRONTEND_ENG, BACKEND_ENG) uniformly — `executeNode` already branches on
  * `outputMode`, so no per-node code is needed.
  *
  * Orchestration suppression, retry safety (artifact reuse by `nodeId`), and failure
@@ -347,7 +356,7 @@ export async function runHcrNodeActivity(
  * Coordinator port: decides the next step after one node completes.
  *
  * Ports the former coordinator decision-for-decision
- * (`HCR_TRANSITION_MAP` lookup, parallel wait-for-peer guard, terminal
+ * (`nextTransition` lookup on the stored node, parallel wait-for-peer guard, terminal
  * finalize) but performs no event sends — it returns the decision and lets
  * the workflow drive the next Activities. Creates next `Node(CREATED)` rows +
  * `node.created` events exactly like the coordinator.
@@ -359,11 +368,20 @@ export async function createNextHcrNodes(
   input: CreateNextHcrNodesInput,
 ): Promise<CreateNextHcrNodesResult> {
   const { identity, outputArtifactId, outputArtifactType } = input;
-  const { executionId } = identity;
+  const { executionId, nodeId } = identity;
 
-  const transition = outputArtifactType
-    ? HCR_TRANSITION_MAP[outputArtifactType]
-    : null;
+  const completedNode = await prisma.node.findFirst({
+    where: { id: nodeId, executionId },
+    select: { type: true, status: true },
+  });
+  if (!completedNode) {
+    throw ApplicationFailure.nonRetryable(
+      `Node ${nodeId} not found in execution ${executionId}`,
+      "HcrNodeNotFound",
+    );
+  }
+
+  const transition = nextTransition(completedNode);
 
   if (!transition) {
     if (outputArtifactType === null) {

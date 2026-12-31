@@ -83,6 +83,9 @@ async function runStructuredTurn(
           error instanceof Error ? error.message : String(error),
         );
       }
+      // Show the model its own answer, so it corrects it rather than
+      // starting over and introducing different mistakes.
+      if (content.trim()) messages.push({ role: "assistant", content });
       messages.push({
         role: "user",
         content: `Your previous response was not valid JSON or did not match the required schema. Error: ${

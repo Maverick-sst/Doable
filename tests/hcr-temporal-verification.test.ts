@@ -85,16 +85,17 @@ describe("ARCHITECT cognition parity (orchestration moved, intelligence kept)", 
     expect(config?.usesFileTools).toBe(false);
   });
 
-  test("transition map continues ARCHITECTURE_SPEC to RESEARCH (next slice)", () => {
-    const entry = HCR_TRANSITION_MAP[ArtifactType.ARCHITECTURE_SPEC];
+  test("transition map continues ARCHITECT to RESEARCH (next slice)", () => {
+    const entry = HCR_TRANSITION_MAP[NodeType.ARCHITECT];
     expect(entry?.nextNodes).toEqual([NodeType.RESEARCH]);
     expect(entry?.order).toBe(2);
   });
 
-  test("full chain preserved through EXECUTION_PLAN fan-out", () => {
-    expect(
-      HCR_TRANSITION_MAP[ArtifactType.EXECUTION_PLAN]?.nextNodes,
-    ).toEqual([NodeType.FRONTEND_ENG, NodeType.BACKEND_ENG]);
+  test("PLANNER hands over to SCAFFOLD, which fans out to engineers", () => {
+    expect(HCR_TRANSITION_MAP[NodeType.PLANNER]?.nextNodes).toEqual([
+      NodeType.SCAFFOLD,
+    ]);
+    expect(HCR_TRANSITION_MAP[NodeType.SCAFFOLD]?.nextNodes).toEqual([NodeType.FRONTEND_ENG, NodeType.BACKEND_ENG]);
   });
 });
 
@@ -105,6 +106,7 @@ describe("Full-graph wrap parity (generic activity + coordinator port)", () => {
       NodeType.RESEARCH,
       NodeType.PRD_REVIEWER,
       NodeType.PLANNER,
+      NodeType.SCAFFOLD,
       NodeType.FRONTEND_ENG,
       NodeType.BACKEND_ENG,
     ];
@@ -124,13 +126,13 @@ describe("Full-graph wrap parity (generic activity + coordinator port)", () => {
   });
 
   test("structured chain links ARCHITECT to EXECUTION_PLAN without gaps", () => {
-    const chain: Array<[ArtifactType, NodeType]> = [
-      [ArtifactType.ARCHITECTURE_SPEC, NodeType.RESEARCH],
-      [ArtifactType.RESEARCH_DOSSIER, NodeType.PRD_REVIEWER],
-      [ArtifactType.APPROVED_PRD, NodeType.PLANNER],
+    const chain: Array<[NodeType, NodeType]> = [
+      [NodeType.ARCHITECT, NodeType.RESEARCH],
+      [NodeType.RESEARCH, NodeType.PRD_REVIEWER],
+      [NodeType.PRD_REVIEWER, NodeType.PLANNER],
     ];
-    for (const [artifact, next] of chain) {
-      expect(HCR_TRANSITION_MAP[artifact]?.nextNodes).toEqual([next]);
+    for (const [completed, next] of chain) {
+      expect(HCR_TRANSITION_MAP[completed]?.nextNodes).toEqual([next]);
     }
     // Producer-consumer continuity: each node's input is the previous output.
     expect(
@@ -138,10 +140,14 @@ describe("Full-graph wrap parity (generic activity + coordinator port)", () => {
     ).toEqual([ArtifactType.ARCHITECTURE_SPEC]);
     expect(
       AGENT_REGISTRY[NodeType.PRD_REVIEWER]?.consumedArtifactTypes,
-    ).toEqual([ArtifactType.RESEARCH_DOSSIER]);
+    ).toEqual([ArtifactType.RESEARCH_DOSSIER, ArtifactType.DISCOVERY_REQUIREMENT]);
     expect(
       AGENT_REGISTRY[NodeType.PLANNER]?.consumedArtifactTypes,
-    ).toEqual([ArtifactType.APPROVED_PRD]);
+    ).toEqual([
+      ArtifactType.APPROVED_PRD,
+      ArtifactType.DISCOVERY_REQUIREMENT,
+      ArtifactType.RESEARCH_DOSSIER,
+    ]);
     expect(
       AGENT_REGISTRY[NodeType.FRONTEND_ENG]?.consumedArtifactTypes,
     ).toEqual([ArtifactType.EXECUTION_PLAN]);
@@ -151,11 +157,10 @@ describe("Full-graph wrap parity (generic activity + coordinator port)", () => {
   });
 
   test("terminal nodes produce no artifact type (finalize path)", () => {
-    // FE/BE send outputArtifactType:null, which the coordinator port maps to
-    // the wait/finalize branch — no transition-map entry must exist for null.
-    expect(
-      HCR_TRANSITION_MAP[ArtifactType.EXECUTION_PLAN]?.nextNodes,
-    ).toContain(NodeType.FRONTEND_ENG);
+    // Engineers have no successors, so the coordinator port takes the
+    // wait/finalize branch.
+    expect(HCR_TRANSITION_MAP[NodeType.FRONTEND_ENG]).toBe(undefined);
+    expect(HCR_TRANSITION_MAP[NodeType.BACKEND_ENG]).toBe(undefined);
     // The registry follows the budget module rather than pinning a literal,
     // so the ceiling can change without this parity test going stale.
     expect(AGENT_REGISTRY[NodeType.FRONTEND_ENG]?.maxIterations).toBe(

@@ -15,6 +15,21 @@ export function getTemporalTaskQueue(): string {
   return process.env.TEMPORAL_TASK_QUEUE ?? "pilot-queue";
 }
 
+/** One source for address and credentials, shared by client and worker. */
+export function getTemporalConnectionOptions(): {
+  address: string;
+  tls?: true;
+  apiKey?: string;
+} {
+  return {
+    address: getTemporalHost(),
+    ...(process.env.TEMPORAL_TLS === "true" ? { tls: true as const } : {}),
+    ...(process.env.TEMPORAL_API_KEY
+      ? { apiKey: process.env.TEMPORAL_API_KEY }
+      : {}),
+  };
+}
+
 /**
  * A single lazy connection per process. Routes and workers must go through
  * this boundary instead of constructing their own clients.
@@ -22,13 +37,7 @@ export function getTemporalTaskQueue(): string {
 export function getTemporalClient(): Client {
   if (cachedClient) return cachedClient;
 
-  cachedConnection = Connection.lazy({
-    address: getTemporalHost(),
-    ...(process.env.TEMPORAL_TLS === "true" ? { tls: true } : {}),
-    ...(process.env.TEMPORAL_API_KEY
-      ? { apiKey: process.env.TEMPORAL_API_KEY }
-      : {}),
-  });
+  cachedConnection = Connection.lazy(getTemporalConnectionOptions());
 
   cachedClient = new Client({
     connection: cachedConnection,

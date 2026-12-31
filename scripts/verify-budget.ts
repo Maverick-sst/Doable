@@ -5,13 +5,17 @@
  * its budget. The expected outcome is an INCOMPLETE node and a PARTIAL
  * attempt that keeps the produced files, never a FAILED run.
  *
- *   NODE_MAX_ITERATIONS=3 bun scripts/verify-budget.ts
+ * It then resumes, and every node that stopped must run again. Give the mock
+ * and this script the same MOCK_NEVER_COMPLETE: "1" stalls both engineers,
+ * "SCAFFOLD" stalls the node before them.
+ *
+ *   MOCK_NEVER_COMPLETE=1 NODE_MAX_ITERATIONS=3 bun scripts/verify-budget.ts
  */
 import { ExecutionStatus, NodeStatus, NodeType, ProjectStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/src/auth";
 import { createArtifact } from "@/src/runtime/artifacts/create-artifact";
-import { startBuild } from "@/src/temporal/runtime";
+import { retryOrResumeBuild, startBuild } from "@/src/temporal/runtime";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`ASSERTION FAILED: ${message}`);
@@ -118,14 +122,24 @@ async function main() {
   });
   assert(execution, "execution exists");
 
-  const toolNodeTypes: NodeType[] = [
-    NodeType.FRONTEND_ENG,
-    NodeType.BACKEND_ENG,
-  ];
+  const scaffoldStalls = process.env.MOCK_NEVER_COMPLETE === "SCAFFOLD";
+  const toolNodeTypes: NodeType[] = scaffoldStalls
+    ? [NodeType.SCAFFOLD]
+    : [NodeType.BACKEND_ENG, NodeType.FRONTEND_ENG];
   const toolNodes = execution.nodes.filter((node) =>
     toolNodeTypes.includes(node.type),
   );
   assert(toolNodes.length > 0, "a tool node ran");
+  if (scaffoldStalls) {
+    assert(
+      !execution.nodes.some(
+        (node) =>
+          node.type === NodeType.FRONTEND_ENG ||
+          node.type === NodeType.BACKEND_ENG,
+      ),
+      "engineers do not start on an unfinished scaffold",
+    );
+  }
 
   const incomplete = toolNodes.filter(
     (node) => node.status === NodeStatus.INCOMPLETE,
@@ -164,7 +178,37 @@ async function main() {
   });
   assert(files.length > 0, "produced files are preserved");
 
+  // Every node that stopped must resume. Resuming only one engineer would
+  // report a half-built project as complete.
+  const resumed = await retryOrResumeBuild({
+    projectId: project.id,
+    userId: user.id,
+    prompt: "Build enough files to exhaust the budget",
+  });
+  assert(resumed.resumed, "the retry resumed instead of starting over");
+  const resumeDeadline = Date.now() + 120_000;
+  let resumedNodes: { type: NodeType; status: NodeStatus }[] = [];
+  while (Date.now() < resumeDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const attempt = await prisma.execution.findUnique({
+      where: { id: resumed.executionId },
+      include: { nodes: { select: { type: true, status: true } } },
+    });
+    resumedNodes = attempt?.nodes ?? [];
+    if (attempt?.status === ExecutionStatus.PARTIAL) break;
+  }
+  assert(
+    JSON.stringify(resumedNodes.map((node) => node.type).sort()) ===
+      JSON.stringify(toolNodeTypes),
+    `resume restarts ${toolNodeTypes.join(" + ")}, got ${JSON.stringify(resumedNodes)}`,
+  );
+  assert(
+    resumedNodes.every((node) => node.status === NodeStatus.INCOMPLETE),
+    `every resumed node ran, got ${JSON.stringify(resumedNodes)}`,
+  );
+
   const summary = {
+    resumedNodes: resumedNodes.map((node) => `${node.type}:${node.status}`),
     projectStatus: status,
     executionStatus: execution.status,
     completionStatus: execution.completionStatus,

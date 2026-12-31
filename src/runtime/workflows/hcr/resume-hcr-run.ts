@@ -25,6 +25,8 @@ export interface ResumeTarget {
   attempt: number;
   /** Node type to resume at. */
   nodeType: NodeType;
+  /** Parallel nodes that also stopped and must resume with it. */
+  peerNodeTypes: NodeType[];
   /** Global graph order of the resumed node. */
   order: number;
   /** Artifact the resumed node consumes, resolved server-side. */
@@ -52,12 +54,25 @@ export interface ResumeHcrRunResult {
 }
 
 /**
- * Find the node a failed or partial attempt should resume from.
+ * Pick the unfinished nodes at the furthest graph position. Parallel engineers
+ * share a position, so both must resume when both stopped; resuming only one
+ * would report a half-built project as complete.
+ */
+export function selectResumeNodes(
+  unfinished: { type: NodeType; order: number }[],
+): { type: NodeType; order: number }[] {
+  const furthest = Math.max(...unfinished.map((node) => node.order));
+  return unfinished
+    .filter((node) => node.order === furthest)
+    .sort((a, b) => a.type.localeCompare(b.type));
+}
+
+/**
+ * Find the position a failed or partial attempt should resume from.
  *
- * The target is the highest-order node that is FAILED (hard error) or
- * INCOMPLETE (stopped on budget). Everything before it already produced its
- * artifact, and everything after it has not run, so the graph continues from
- * exactly one position.
+ * The target is the highest-order position with a node that is FAILED (hard
+ * error) or INCOMPLETE (stopped on budget). Everything before it already
+ * finished, and everything after it has not run.
  */
 export async function findResumeTarget(
   projectId: string,
@@ -84,7 +99,7 @@ export async function findResumeTarget(
 
   if (!execution) return null;
 
-  const node = execution.nodes[0];
+  const [node, ...peers] = selectResumeNodes(execution.nodes);
   if (!node) return null;
 
   const inputArtifactId = await resolveConsumedArtifactId(
@@ -97,6 +112,7 @@ export async function findResumeTarget(
     workflowId: execution.workflowId,
     attempt: execution.attempt,
     nodeType: node.type,
+    peerNodeTypes: peers.map((peer) => peer.type),
     order: node.order,
     inputArtifactId,
   };
@@ -132,7 +148,7 @@ async function resolveConsumedArtifactId(
 export function composeResumePrompt(input: {
   originalPrompt: string;
   attempt: number;
-  nodeType: NodeType;
+  nodeTypes: NodeType[];
   existingFiles: string[];
 }): string {
   const files = input.existingFiles.length
@@ -144,7 +160,7 @@ export function composeResumePrompt(input: {
 ## Resume context
 
 This is attempt ${input.attempt} of this build. The previous attempt stopped
-at ${input.nodeType}. Work already present in the workspace is listed below.
+at ${input.nodeTypes.join(" and ")}. Work already present in the workspace is listed below.
 
 Continue from the existing files. Read a file before editing it, prefer
 \`edit_file\` over \`create_file\` for files that already exist, and only call
@@ -160,7 +176,7 @@ ${files}`;
  * A build is one Workflow; an attempt is one Execution under it. The resume
  * reuses the build's workflow, creates a new attempt with the incremented
  * attempt number and a link to the attempt it continues, and creates the
- * first node of that attempt at the resume position.
+ * node or parallel nodes of that attempt at the resume position.
  *
  * The workflow code does not need to know about resumes: it starts from the
  * node row this function creates, so the database stays the source of truth
@@ -220,6 +236,20 @@ export async function resumeHcrRun(
       },
     });
 
+    const peerNodes = [];
+    for (const type of target.peerNodeTypes) {
+      peerNodes.push(
+        await tx.node.create({
+          data: {
+            executionId: execution.id,
+            type,
+            status: NodeStatus.CREATED,
+            order: target.order,
+          },
+        }),
+      );
+    }
+
     const message = await tx.message.create({
       data: {
         projectId: input.projectId,
@@ -243,17 +273,17 @@ export async function resumeHcrRun(
             resumedFromNodeType: target.nodeType,
           },
         },
-        {
+        ...[node, ...peerNodes].map((created) => ({
           executionId: execution.id,
-          nodeId: node.id,
+          nodeId: created.id,
           type: "node.created",
           payload: {
-            nodeId: node.id,
-            type: target.nodeType,
+            nodeId: created.id,
+            type: created.type,
             order: target.order,
             resumed: true,
           },
-        },
+        })),
       ],
     });
 

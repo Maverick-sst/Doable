@@ -138,6 +138,7 @@ async function main() {
     NodeType.RESEARCH,
     NodeType.PRD_REVIEWER,
     NodeType.PLANNER,
+    NodeType.SCAFFOLD,
     NodeType.FRONTEND_ENG,
     NodeType.BACKEND_ENG,
   ]) {
@@ -169,6 +170,24 @@ async function main() {
     where: { projectId: project.id },
     select: { path: true },
   });
+  const scaffold = execution.nodes.find(
+    (node) => node.type === NodeType.SCAFFOLD,
+  );
+  for (const engineer of execution.nodes.filter(
+    (node) =>
+      node.type === NodeType.FRONTEND_ENG || node.type === NodeType.BACKEND_ENG,
+  )) {
+    assert(
+      scaffold?.finishedAt &&
+        engineer.startedAt &&
+        scaffold.finishedAt <= engineer.startedAt,
+      `${engineer.type} starts after SCAFFOLD finishes`,
+    );
+  }
+  assert(
+    files.some((file) => file.path === "package.json"),
+    "scaffold file exists",
+  );
   assert(
     files.some((file) => file.path === "src/App.tsx"),
     "frontend file exists",
@@ -190,7 +209,7 @@ async function main() {
   const contextEvents = events.filter(
     (event) => event.type === "context.assembled",
   );
-  assert(contextEvents.length >= 6, "every node assembled context with provenance");
+  assert(contextEvents.length >= 7, "every node assembled context with provenance");
   for (const event of contextEvents) {
     const payload = event.payload as { fingerprint?: unknown } | null;
     assert(

@@ -18,7 +18,7 @@ Browser workspace
   Temporal workflow: hcrWorkflow
         ↓
   HCR node activities
-    ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER
+    ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
                                       → FRONTEND_ENG + BACKEND_ENG
         ↓
   Postgres state/artifacts/events + filesystem workspace
@@ -134,9 +134,32 @@ Measured real-model node durations with `glm-5.3-flash`: ARCHITECT 16s,
 RESEARCH 71s, PRD_REVIEWER 51s, PLANNER 67s, BACKEND_ENG 84s, FRONTEND_ENG
 105s.
 
+## Build graph with scaffold (v1.3 P1, 2026-12-31)
+
+- `SCAFFOLD` runs alone between `PLANNER` and the engineers. Transitions are
+  keyed by the finished node, because `SCAFFOLD` has successors but no artifact.
+- `src/cognition/plan-validation.ts` rejects unknown or duplicate task ids,
+  cycles, two creators for one file, files shared by both parallel engineers,
+  and root configuration in an engineer's task. The planner gets the reasons.
+- A resume restarts every unfinished node at the furthest position.
+- Migration `20261231120000_v1_7_scaffold_node` adds one enum value.
+
+Drills run on embedded Postgres (PGlite), a separate Temporal dev server and the
+mock provider, sandbox disabled:
+
+| Drill | Result |
+|---|---|
+| `verify-temporal` | Pass: 7 nodes; both engineers start after `SCAFFOLD` finishes |
+| `verify-budget`, engineers stall | Pass: PARTIAL; resume restarts both engineers |
+| `verify-budget`, `MOCK_NEVER_COMPLETE=SCAFFOLD` | Pass: no engineer starts; resume at `SCAFFOLD` |
+| `verify-resume`, `verify-failure` | Pass |
+| `verify-local`, `verify-context`, `verify-memory` | Pass |
+
+Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
+
 ## Agent configuration and the shared agent turn (D2, 2026-10-27)
 
-- `src/hcr/agent-config` is the single source of truth for the six agents.
+- `src/hcr/agent-config` is the single source of truth for the agents.
   Prompts are versioned (`AGENT_PROMPTS` with id/version/hash), the config
   contract carries `prompt`, `outputContract`, and a required `version`, and
   every configuration is validated with Zod at catalog build and on each

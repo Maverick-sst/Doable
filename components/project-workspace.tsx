@@ -265,6 +265,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   const activeStatus = status?.status ?? project?.status ?? "UNKNOWN";
   const isRunning = activeStatus === "IN_PROGRESS";
+  const canResume = activeStatus === "FAILED" || activeStatus === "INCOMPLETE";
 
   useEffect(() => {
     if (!isRunning) return;
@@ -599,9 +600,9 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 Cancel build
               </Button>
             ) : null}
-            {activeStatus === "FAILED" ? (
+            {canResume ? (
               <Button onClick={() => void retryBuild()} disabled={busy}>
-                Retry
+                {activeStatus === "INCOMPLETE" ? "Resume" : "Retry"}
               </Button>
             ) : null}
           </div>
@@ -764,13 +765,15 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                   <p className="text-sm text-muted">
                     Finish discovery and approve the requirements first.
                   </p>
-                ) : activeStatus === "FAILED" ? (
+                ) : canResume ? (
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm text-muted">
-                      This run failed. Retry starts a new attempt from the same approved requirements.
+                      {activeStatus === "INCOMPLETE"
+                        ? "This run stopped before the work was finished. Files so far are kept; resume continues from the step that stopped."
+                        : "This run failed. Retry continues from the step that failed and keeps earlier artifacts and files."}
                     </p>
                     <Button onClick={() => void retryBuild()} disabled={busy}>
-                      Retry build
+                      {activeStatus === "INCOMPLETE" ? "Resume build" : "Retry build"}
                     </Button>
                   </div>
                 ) : (

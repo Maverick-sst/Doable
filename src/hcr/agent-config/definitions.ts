@@ -29,7 +29,7 @@ const STRUCTURED_OUTPUT = (artifactType: ArtifactType): OutputContract => ({
 
 const TOOL_OUTPUT: OutputContract = { artifactType: null, mode: "tool_calls" };
 
-// The six existing roles, in workflow order. Node type is recorded so the
+// The build roles in workflow order, then repair. Node type is recorded so the
 // PLANNER → STAFF_ENGINEER divergence stays explicit (§5B).
 const SOURCES: DefinitionSource[] = [
   {
@@ -63,6 +63,14 @@ const SOURCES: DefinitionSource[] = [
     taskProfile: "planning",
     outputContract: STRUCTURED_OUTPUT(ArtifactType.EXECUTION_PLAN),
     eligibleTools: [],
+  },
+  {
+    agentId: "scaffold-eng",
+    agentType: "SCAFFOLD_ENG",
+    nodeType: NodeType.SCAFFOLD,
+    taskProfile: "implementation",
+    outputContract: TOOL_OUTPUT,
+    eligibleTools: FILE_TOOL_NAMES,
   },
   {
     agentId: "frontend-eng",
