@@ -49,7 +49,7 @@ cd Doable
 cp .env.example .env
 bun install
 
-bun run temporal:up            # Postgres and Temporal, on 127.0.0.1 only
+bun run temporal:up            # Postgres, Temporal and Redis, on 127.0.0.1 only
 bunx prisma generate
 bunx prisma migrate deploy
 ```

@@ -1,6 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { noteWrite } from "@/src/runtime/live";
+
+const READS = /^(find|count|aggregate|groupBy)/;
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -24,7 +27,19 @@ function createPrismaClient(): PrismaClient {
       ? new PrismaNeon({ connectionString })
       : new PrismaPg({ connectionString });
 
-  return new PrismaClient({ adapter });
+  const client = new PrismaClient({ adapter }).$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ operation, args, query }) {
+          const result = await query(args);
+          if (!READS.test(operation)) noteWrite();
+          return result;
+        },
+      },
+    },
+  });
+  // A query extension leaves every type as it was.
+  return client as unknown as PrismaClient;
 }
 
 export const prisma = globalForPrisma.prisma ?? createPrismaClient();

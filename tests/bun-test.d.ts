@@ -4,7 +4,8 @@
 // dependencies or touching the root tsconfig.
 declare module "bun:test" {
   export function describe(name: string, fn: () => void): void;
-  export function test(name: string, fn: () => void | Promise<void>): void;
+  type Test = (name: string, fn: () => void | Promise<void>) => void;
+  export const test: Test & { skipIf(condition: boolean): Test };
   export function afterEach(fn: () => void | Promise<void>): void;
   export function beforeEach(fn: () => void | Promise<void>): void;
   export interface Matchers {

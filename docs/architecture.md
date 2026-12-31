@@ -68,6 +68,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/runtime/sandbox` | Sandbox contract, command planning, local and Kubernetes adapters. |
 | `src/runtime/verification` | Runner, evidence, and the only manual verification start seam. |
 | `src/runtime/repair` | Bounded evidence-driven source repair. |
+| `src/runtime/live` | Tells open pages that a project changed, over Redis pub/sub. Optional; carries no data. |
 | `src/runtime/run-graph` | Read-only: one build or change as a graph, with what followed it. No prompts or file contents. |
 | `src/runtime/timeline` | Read-only: messages, agent steps, checks and deployments as one ordered list. |
 | `src/runtime/github` | GitHub reads and atomic workspace pushes. |
@@ -100,6 +101,8 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
   evidence, served through an auth-scoped route. Image bytes are not stored in
   Postgres.
 - **Temporal**: durable workflow histories and activity retry state.
+- **Redis** (optional, `REDIS_URL`): pub/sub only. Losing it costs live updates and
+  no data; pages poll instead.
 
 `docker compose down` preserves named volumes. `down -v` deletes local database
 metadata; generated workspaces under `DOABLE_HOME` are separate.
@@ -110,7 +113,7 @@ metadata; generated workspaces under `DOABLE_HOME` are separate.
 |---|---|
 | Projects | `/api/projects`, `/api/projects/[id]` |
 | Discovery | `/api/projects/[id]/discovery`, `/api/projects/[id]/chat` |
-| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,hcr,cancel,retry}` |
+| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,live,hcr,cancel,retry}` |
 | Artifacts and files | `/api/projects/[id]/{artifacts,files,files/[fileId]}` |
 | Verification | `/api/projects/[id]/verifications`, `/evidence/[...path]` |
 | Export | `/api/projects/[id]/export` |

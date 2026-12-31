@@ -19,7 +19,6 @@ const GraphCanvas = dynamic(() => import("./graph-canvas"), {
 });
 
 const TICK_MS = 1_000;
-const RELOAD_TICKS = 2;
 
 function runName(run: RunSummary, index: number, total: number): string {
   const kind = run.isChange ? "Change" : "Build";
@@ -28,7 +27,7 @@ function runName(run: RunSummary, index: number, total: number): string {
 }
 
 /** How a run works underneath: who did what, with what, and when. */
-export function HoodPane({ projectId, version }: { projectId: string; version: string }) {
+export function HoodPane({ projectId, version }: { projectId: string; version: number }) {
   const [view, setView] = useState<RunView | null>(null);
   const [failed, setFailed] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
@@ -36,7 +35,6 @@ export function HoodPane({ projectId, version }: { projectId: string; version: s
   /** Null follows the present. */
   const [moment, setMoment] = useState<number | null>(null);
   const [now, setNow] = useState(0);
-  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,18 +56,13 @@ export function HoodPane({ projectId, version }: { projectId: string; version: s
     return () => {
       cancelled = true;
     };
-  }, [projectId, runId, version, reload]);
+  }, [projectId, runId, version]);
 
   const run = view?.run ?? null;
   const working = run?.nodes.some((node) => phaseAt(node, now) === "running") ?? false;
   useEffect(() => {
     if (!working) return;
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      setNow(Date.now());
-      if (ticks % RELOAD_TICKS === 0) setReload((count) => count + 1);
-    }, TICK_MS);
+    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   }, [working]);
 
