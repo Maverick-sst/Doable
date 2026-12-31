@@ -5,8 +5,10 @@ import type { AgentConfig } from "@/src/hcr/agent-config";
 import {
   AgentTurnOutputError,
   runAgentTurn,
+  type AgentToolHistoryEntry,
   type AgentTurnEvent,
   type AgentTurnModelCall,
+  type AgentTurnProgress,
   type AgentTurnToolContext,
 } from "@/src/hcr/agent-turn";
 import type { ChatResult, NormalizedToolCall } from "@/src/providers";
@@ -386,5 +388,100 @@ describe("Tool turn", () => {
 
     expect(caught instanceof Error).toBe(true);
     expect(String((caught as Error).message)).toContain("requires a toolRunner");
+  });
+});
+
+describe("Continuing after a crash", () => {
+  type Saved = { iteration: number; entries: AgentToolHistoryEntry[]; elapsedMs: number };
+
+  function harness(responses: ChatResult[], crashOn?: string) {
+    const store = new Map<number, Saved>();
+    const executed: string[] = [];
+    const { model, calls } = queueModel(responses);
+    const run = (resumeFrom?: AgentTurnProgress) =>
+      runAgentTurn({
+        config: AGENT_DEFINITIONS.FRONTEND_ENG,
+        mode: "tool_calls",
+        messages: [],
+        tools: modelTools,
+        maxIterations: 5,
+        model,
+        resumeFrom,
+        saveTurn: async (turn) => {
+          store.set(turn.iteration, structuredClone(turn));
+        },
+        toolRunner: {
+          async execute({ name, arguments: args, iteration }) {
+            const label = `${iteration}:${name}:${args.path ?? ""}`;
+            if (crashOn && label.includes(crashOn)) {
+              crashOn = undefined;
+              throw new Error("worker died");
+            }
+            executed.push(label);
+            return { content: "ok", completesTurn: name === "mark_complete" };
+          },
+        },
+      });
+    const progress = (): AgentTurnProgress => {
+      const turns = [...store.values()];
+      return {
+        iterations: turns.at(-1)?.iteration ?? 0,
+        elapsedMs: turns.at(-1)?.elapsedMs ?? 0,
+        toolHistory: turns.flatMap((turn) => turn.entries),
+      };
+    };
+    return { run, progress, executed, calls };
+  }
+
+  test("runs only the calls without a result, then carries on", async () => {
+    const { run, progress, executed, calls } = harness(
+      [
+        result({ toolCalls: [toolCall("create_file", { path: "a" }, "c1")] }),
+        result({
+          toolCalls: [
+            toolCall("create_file", { path: "b" }, "c2"),
+            toolCall("create_file", { path: "c" }, "c3"),
+          ],
+        }),
+        result({ toolCalls: [toolCall("mark_complete", {}, "c4")] }),
+      ],
+      "create_file:c",
+    );
+    expect(await run().then(() => "", (e: Error) => e.message)).toBe("worker died");
+
+    const outcome = await run(progress());
+    expect(outcome.status).toBe("completed");
+    expect(outcome.iterations).toBe(3);
+    expect(executed).toEqual([
+      "1:create_file:a",
+      "2:create_file:b",
+      "2:create_file:c",
+      "3:mark_complete:",
+    ]);
+    expect(calls.length).toBe(3);
+  });
+
+  test("a crash while completing completes without asking the model", async () => {
+    const { run, progress, calls } = harness(
+      [result({ toolCalls: [toolCall("mark_complete", {}, "c1")] })],
+      "mark_complete",
+    );
+    await run().then(() => "", () => "");
+    expect((await run(progress())).status).toBe("completed");
+    expect(calls.length).toBe(1);
+  });
+
+  test("time spent before the crash still counts", async () => {
+    const { model } = queueModel([]);
+    const outcome = await runAgentTurn({
+      config: AGENT_DEFINITIONS.FRONTEND_ENG,
+      mode: "tool_calls",
+      messages: [],
+      maxIterations: 5,
+      wallClockMs: 1_000,
+      model,
+      resumeFrom: { iterations: 2, elapsedMs: 1_000, toolHistory: [] },
+    });
+    expect(outcome.status).toBe("incomplete");
   });
 });

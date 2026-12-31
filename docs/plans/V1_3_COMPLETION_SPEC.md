@@ -102,12 +102,15 @@ repaired, and pass; a healthy fixture passes first time.
 
 **Accept:** a text change leaves unrelated files byte-identical.
 
-### P5 — Durable, cheaper loop (G6, G7)
+### P5 — Durable, cheaper loop (G6, G7) — delivered 2026-12-31
 - Order context stable-first; move changing state to the end.
 - Persist each turn, and resume from the last completed turn.
 
 **Accept:** kill the worker mid-node and it continues without repeating
-completed tool calls; the prefix is byte-identical between turns.
+completed tool calls; the prefix is byte-identical between turns. **Met:**
+`scripts/verify-crash.ts` kills a worker with SIGKILL and each tool call still
+runs once. A dead worker is noticed after 2 minutes (was 10). Actual cache hit
+rates need a real provider.
 
 ### P6 — Deploy (G9)
 - `deployWorkflow`: source snapshot → build → provision → deploy → verify →

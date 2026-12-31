@@ -154,9 +154,11 @@ export async function executeToolWithAudit(
   });
 
   const githubTool = isGitHubReadTool(toolName);
-  const replayedSuccess = previous?.status === "SUCCEEDED" && githubTool;
+  // Stored results are truncated, so a repeated read must read again.
+  const readOnly = githubTool || toolName === "read_file";
+  const replayedSuccess = previous?.status === "SUCCEEDED" && readOnly;
 
-  if (previous?.status === "SUCCEEDED" && !githubTool) {
+  if (previous?.status === "SUCCEEDED" && !readOnly) {
     return {
       content: previous.result ?? "",
       audit: { tool: toolName, status: "ok", replayed: true },
