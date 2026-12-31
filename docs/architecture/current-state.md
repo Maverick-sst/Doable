@@ -293,6 +293,11 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
   bubblewrap adapter in `local.ts`. `src/runtime/checks` serves the `run_check`
   tool with one sandbox per run. `scripts/verify-sandbox.ts` attacks the local
   sandbox and runs three fixtures through verify and repair.
+- 2026-12-31: `src/runtime/qa` runs a QA node against the live preview and
+  `src/runtime/acceptance` stores criteria (`AcceptanceCriterion`). Results are
+  reset on every run, so a pass always names the snapshot it was seen on. QA and
+  repair end through `finishSideExecution()`, which never changes the project's
+  status. Drill: `scripts/verify-qa.ts`.
 - `src/runtime/sandbox` is the only sandbox seam. `SandboxAdapter.available()`
   reports a missing `kubectl`, unreachable cluster, or `SANDBOX_ENABLED=false`;
   the Kubernetes adapter otherwise creates one namespace and pod per report id.

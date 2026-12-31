@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
+import { listCriteria } from "@/src/runtime/acceptance";
 import {
   latestVerification,
   listVerificationAttempts,
@@ -30,12 +31,13 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  const [verification, attempts] = await Promise.all([
+  const [verification, attempts, criteria] = await Promise.all([
     latestVerification(project.id),
     listVerificationAttempts(project.id),
+    listCriteria(project.id),
   ]);
 
-  return NextResponse.json({ verification, attempts });
+  return NextResponse.json({ verification, attempts, criteria });
 }
 
 export async function POST(

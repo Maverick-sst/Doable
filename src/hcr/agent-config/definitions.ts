@@ -2,8 +2,9 @@ import { ArtifactType, NodeType } from "@prisma/client";
 import { resolveNodeBudget } from "@/src/runtime/budgets";
 import { AGENT_CATALOG_VERSION } from "./constants";
 import { AGENT_PROMPTS } from "./prompts";
-import { KNOWN_TOOL_NAMES } from "./tool-names";
+import { FILE_TOOL_NAMES, QA_TOOL_NAMES } from "./tool-names";
 import type {
+  AgentCapability,
   AgentConfig,
   AgentType,
   ModelTaskProfile,
@@ -17,10 +18,8 @@ interface DefinitionSource {
   nodeType: NodeType;
   taskProfile: ModelTaskProfile;
   outputContract: OutputContract;
-  eligibleTools: string[];
+  eligibleTools: readonly string[];
 }
-
-const FILE_TOOL_NAMES: string[] = [...KNOWN_TOOL_NAMES];
 
 const STRUCTURED_OUTPUT = (artifactType: ArtifactType): OutputContract => ({
   artifactType,
@@ -96,11 +95,25 @@ const SOURCES: DefinitionSource[] = [
     outputContract: TOOL_OUTPUT,
     eligibleTools: FILE_TOOL_NAMES,
   },
+  {
+    agentId: "qa-eng",
+    agentType: "QA_ENG",
+    nodeType: NodeType.QA,
+    taskProfile: "reasoning",
+    outputContract: TOOL_OUTPUT,
+    eligibleTools: QA_TOOL_NAMES,
+  },
 ];
+
+function capabilitiesFor(source: DefinitionSource): AgentCapability[] {
+  if (source.eligibleTools === QA_TOOL_NAMES) return ["browser-testing"];
+  return source.eligibleTools.length > 0
+    ? ["filesystem-access", "code-generation", "database-reads"]
+    : ["research", "artifact-creation", "database-reads"];
+}
 
 function buildConfig(source: DefinitionSource): AgentConfig {
   const prompt = AGENT_PROMPTS[source.agentType];
-  const usesFileTools = source.eligibleTools.length > 0;
 
   // Validation runs while the catalog is built, so a malformed definition
   // cannot reach an execution path.
@@ -114,9 +127,7 @@ function buildConfig(source: DefinitionSource): AgentConfig {
         version: prompt.version,
         hash: prompt.hash,
       },
-      capabilities: usesFileTools
-        ? ["filesystem-access", "code-generation", "database-reads"]
-        : ["research", "artifact-creation", "database-reads"],
+      capabilities: capabilitiesFor(source),
       toolPolicy: { eligibleTools: [...source.eligibleTools] },
       modelPolicy: { taskProfile: source.taskProfile, allowFallback: true },
       executionPolicy: {

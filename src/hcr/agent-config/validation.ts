@@ -12,12 +12,14 @@ const agentTypeSchema = z.enum([
   "FRONTEND_ENG",
   "BACKEND_ENG",
   "REPAIR_ENG",
+  "QA_ENG",
 ]);
 
 const capabilitySchema = z.enum([
   "research",
   "filesystem-access",
   "code-generation",
+  "browser-testing",
   "artifact-creation",
   "database-reads",
 ]);

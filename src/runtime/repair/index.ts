@@ -6,11 +6,7 @@ import { AGENT_DEFINITIONS } from "@/src/hcr/agent-config";
 import { readWorkspaceSnapshot, listWorkspaceFiles } from "@/src/runtime/workspace";
 import { releaseCheckSandbox } from "@/src/runtime/checks";
 import { snapshotHash } from "@/src/runtime/verification/runner";
-import {
-  completeExecution,
-  completeExecutionPartially,
-  failExecution,
-} from "@/src/runtime/state/transitions";
+import { finishSideExecution } from "@/src/runtime/state/transitions";
 
 export interface RepairRunInput {
   projectId: string;
@@ -229,13 +225,11 @@ export async function runRepair(input: RepairRunInput): Promise<RepairRunResult>
       : "Repair node completed";
   } catch {
     await releaseCheckSandbox(created.executionId);
-    await failExecution({
-      projectId: input.projectId,
+    await finishSideExecution({
       workflowId: created.workflowId,
       executionId: created.executionId,
       nodeId: created.nodeId,
-      reason: "Repair node failed",
-      code: "provider_error",
+      outcome: "FAILED",
     });
     await prisma.verificationReport.update({
       where: { id: report.id },
@@ -267,20 +261,11 @@ export async function runRepair(input: RepairRunInput): Promise<RepairRunResult>
   const changed = beforeHash !== afterHash;
   const files = changedFiles(before, after);
 
-  if (incomplete) {
-    await completeExecutionPartially({
-      projectId: input.projectId,
-      workflowId: created.workflowId,
-      executionId: created.executionId,
-      reason: "Repair stopped on budget",
-    });
-  } else {
-    await completeExecution({
-      projectId: input.projectId,
-      workflowId: created.workflowId,
-      executionId: created.executionId,
-    });
-  }
+  await finishSideExecution({
+    workflowId: created.workflowId,
+    executionId: created.executionId,
+    outcome: incomplete ? "PARTIAL" : "COMPLETED",
+  });
 
   await prisma.verificationReport.update({
     where: { id: report.id },

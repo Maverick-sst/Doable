@@ -16,13 +16,15 @@ export type AgentType =
   | "SCAFFOLD_ENG"
   | "FRONTEND_ENG"
   | "BACKEND_ENG"
-  | "REPAIR_ENG";
+  | "REPAIR_ENG"
+  | "QA_ENG";
 
 /** Declarative capabilities: what the agent may request. Never executes. */
 export type AgentCapability =
   | "research"
   | "filesystem-access"
   | "code-generation"
+  | "browser-testing"
   | "artifact-creation"
   | "database-reads";
 
