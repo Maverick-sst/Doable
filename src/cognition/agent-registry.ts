@@ -64,6 +64,16 @@ const CONTEXT_CONTRACTS: NodeContextContract[] = [
     },
   },
   {
+    // Its prompt carries the source and criteria; see change-run.ts.
+    nodeType: NodeType.CHANGE_PLANNER,
+    context: {
+      consumedArtifactTypes: [ArtifactType.ARCHITECTURE_SPEC],
+      includeFileTree: false,
+      includeVectorSearch: false,
+      includeMessageHistory: true,
+    },
+  },
+  {
     nodeType: NodeType.SCAFFOLD,
     context: {
       consumedArtifactTypes: [

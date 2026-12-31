@@ -2,6 +2,9 @@
  * Worker crash drill. Kills a worker with SIGKILL while an engineer is mid-loop,
  * starts another, and asserts the node continues from its saved turns.
  *
+ * With a sandbox available it also kills that worker in the middle of a check,
+ * and asserts the check ends as BLOCKED instead of running forever.
+ *
  * This script starts its own workers; none may be running on the task queue.
  * It takes about three minutes: Temporal only notices a dead worker when the
  * two-minute heartbeat lease expires.
@@ -9,15 +12,18 @@
  *   MOCK_EXTRA_TURNS=8 MOCK_DELAY_MS=400 bun scripts/mock-provider.ts
  *   bun scripts/verify-crash.ts
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { ArtifactType, NodeType, ProjectStatus, WorkflowType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/src/auth";
 import { createArtifact } from "@/src/runtime/artifacts/create-artifact";
+import { startVerification } from "@/src/runtime/verification/start";
 import { startBuild } from "@/src/temporal/runtime";
+import { seedClicker } from "./fixtures/clicker";
 
 const EXTRA_TURNS = 8;
+const HUNG_BUILD_SECONDS = "583.25";
 const PROJECT_NAME = "crash-drill";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -87,13 +93,38 @@ async function seedProject(userId: string): Promise<string> {
   return project.id;
 }
 
+/** A check whose build never ends, so the kill always lands inside it. */
+async function startHungCheck(userId: string): Promise<string | null> {
+  if (process.env.SANDBOX_ENABLED === "false") return null;
+  const { projectId } = await seedClicker(userId, `${PROJECT_NAME}-check`, {
+    working: true,
+    files: {
+      "package.json": JSON.stringify({
+        name: "hung",
+        scripts: { build: `sleep ${HUNG_BUILD_SECONDS}`, start: "node server.mjs" },
+      }),
+    },
+  });
+  await startVerification({ projectId, userId });
+  await until(async () => hungBuilds() > 0, 60, "the hung build to start");
+  return projectId;
+}
+
+function hungBuilds(): number {
+  return execFileSync("ps", ["-eo", "args"], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.trim() === `sleep ${HUNG_BUILD_SECONDS}`).length;
+}
+
 async function main() {
   const user = await getCurrentUser();
   assert(user, "local user exists");
   const projectId = await seedProject(user.id);
 
   let worker = startWorker();
+  let checkedId: string | null = null;
   try {
+    checkedId = await startHungCheck(user.id);
     const run = await startBuild({ projectId, userId: user.id, prompt: "Build it" });
     const engineer = await until(
       async () => {
@@ -143,12 +174,28 @@ async function main() {
     );
     assert(node.turns.length === 0, "saved turns are removed after completion");
 
+    if (checkedId) {
+      const projectId = checkedId;
+      assert(hungBuilds() === 0, "the sandbox died with its worker");
+      await until(
+        async () =>
+          (await prisma.verificationReport.count({
+            where: { projectId, status: "BLOCKED" },
+          })) === 1,
+        60,
+        "the interrupted check to end as BLOCKED",
+      );
+      console.log("Interrupted check: ended as BLOCKED");
+    }
+
     console.log("Worker crash drill: PASS");
     console.log(JSON.stringify({ turnsAtCrash, restored: iterations,
       toolCalls: node.toolCalls.length, attempts: node.attempt }));
   } finally {
     worker.kill();
-    await prisma.project.delete({ where: { id: projectId } });
+    await prisma.project.deleteMany({
+      where: { id: { in: [projectId, ...(checkedId ? [checkedId] : [])] } },
+    });
   }
 }
 

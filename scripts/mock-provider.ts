@@ -147,6 +147,30 @@ function executionPlan() {
   };
 }
 
+function changePlan() {
+  return {
+    summary: "The heading reads Tap Counter",
+    frontendTasks: [
+      {
+        id: "FE-001",
+        title: "Rename the heading",
+        description: "Change the h1 text to Tap Counter",
+        filesToModify: ["public/index.html"],
+      },
+    ],
+    criteria: {
+      add: [
+        {
+          feature: "Counter",
+          acceptanceCriteria: ["The page is titled Tap Counter"],
+          priority: "must-have",
+        },
+      ],
+      remove: ["The page is titled Clicker"],
+    },
+  };
+}
+
 const MOCK_FILES = {
   SCAFFOLD: {
     path: "package.json",
@@ -177,6 +201,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Technical Researcher")) return "RESEARCH";
   if (system.includes("Product Manager and Requirements Engineer")) return "PRD";
   if (system.includes("Staff Software Engineer")) return "PLANNER";
+  if (system.includes("Senior Change Planner")) return "CHANGE_PLANNER";
   if (system.includes("Senior Platform Engineer")) return "SCAFFOLD";
   if (system.includes("Senior Frontend Engineer")) return "FRONTEND";
   if (system.includes("Senior Backend Engineer")) return "BACKEND";
@@ -266,6 +291,34 @@ function chatResponse(messages: Message[]) {
     };
   }
 
+  // Change drill: first oversteps the plan, then does what was asked.
+  const isChange = messages.some((message) =>
+    message.content?.includes("## Requested change"),
+  );
+  if (isChange && kind === "FRONTEND") {
+    const steps = [
+      {
+        name: "edit_file",
+        arguments: JSON.stringify({
+          path: "server.mjs",
+          old_str: "",
+          new_str: "// overwritten by an engineer who went too far\n",
+        }),
+      },
+      {
+        name: "edit_file",
+        arguments: JSON.stringify({
+          path: "public/index.html",
+          old_str: "<h1>Clicker</h1>",
+          new_str: "<h1>Tap Counter</h1>",
+        }),
+      },
+      { name: "mark_complete", arguments: JSON.stringify({ summary: "Renamed" }) },
+    ];
+    const step = steps[Math.min(toolResults, steps.length - 1)];
+    return { message: { content: "", tool_calls: [{ function: step }] } };
+  }
+
   if (kind === "SCAFFOLD" || kind === "FRONTEND" || kind === "BACKEND") {
     if (toolResults > 0 && toolResults <= extraTurns && kind !== "SCAFFOLD") {
       return {
@@ -322,11 +375,27 @@ function chatResponse(messages: Message[]) {
       .filter((message) => message.role === "tool")
       .map((message) => message.content ?? "");
     const add = /\[(\d+)\] button "Add"/.exec(seen.at(-1) ?? "")?.[1] ?? "1";
-    const counted = seen.some((text) => text.includes("Count: 1"));
-    const record = (criterion: string, outcome: string, observed: string) => ({
-      name: "record_result",
-      arguments: JSON.stringify({ criterion, outcome, observed }),
-    });
+    const page = seen.join("\n");
+    const brief = messages.map((message) => message.content ?? "").join("\n");
+    const criteria = [...brief.matchAll(/^(C\d+) \[[\w-]+\] [^:\n]+: (.+)$/gm)];
+    const verdicts = [...new Map(criteria.map(([, id, text]) => [id, text]))].map(
+      ([id, text]) => {
+        const title = /titled (.+)$/.exec(text)?.[1];
+        const [outcome, observed] = title
+          ? [page.includes(title), `Looked for the heading ${title}`]
+          : text.startsWith("Add raises")
+            ? [page.includes("Count: 1"), "Clicked Add and expected Count: 1"]
+            : [null, "This is not visible in a browser"];
+        return {
+          name: "record_result",
+          arguments: JSON.stringify({
+            criterion: id,
+            outcome: outcome === null ? "cannot_check" : outcome ? "pass" : "fail",
+            observed,
+          }),
+        };
+      },
+    );
     const steps = [
       { name: "browser_open", arguments: JSON.stringify({ path: "/" }) },
       {
@@ -335,13 +404,7 @@ function chatResponse(messages: Message[]) {
       },
       // Finishing early must be refused.
       { name: "mark_complete", arguments: JSON.stringify({ summary: "Done" }) },
-      record("C1", "pass", "The page heading reads Clicker"),
-      record(
-        "C2",
-        counted ? "pass" : "fail",
-        `Clicked Add, expected Count: 1, the count ${counted ? "rose" : "stayed at 0"}`,
-      ),
-      record("C3", "cannot_check", "Server logs are not visible in a browser"),
+      ...verdicts,
       { name: "mark_complete", arguments: JSON.stringify({ summary: "Checked" }) },
     ];
     const step = steps[Math.min(toolResults, steps.length - 1)];
@@ -382,6 +445,8 @@ function chatResponse(messages: Message[]) {
           ? approvedPrd()
           : kind === "PLANNER"
             ? executionPlan()
+            : kind === "CHANGE_PLANNER"
+              ? changePlan()
             : { error: "unknown node" };
 
   return {

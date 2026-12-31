@@ -101,11 +101,14 @@ changed to match but has not run on a cluster.
 passes every other check, QA fails it, repair fixes it, QA confirms. Only
 must-have criteria decide the verdict; an unchecked one blocks it.
 
-### P4 — Iteration (G2)
+### P4 — Iteration (G2) — delivered 2026-12-31
 - A follow-up request runs a CHANGE_PLANNER that reads the file tree and prior
   artifacts, then only the engineers it needs, then QA on affected criteria.
 
-**Accept:** a text change leaves unrelated files byte-identical.
+**Accept:** a text change leaves unrelated files byte-identical. **Met** with the
+mock model by `scripts/verify-change.ts`. Existing files outside the plan are
+read-only for the engineers, so this does not depend on the model's restraint.
+QA rechecks every criterion, not only the affected ones.
 
 ### P5 — Durable, cheaper loop (G6, G7) — delivered 2026-12-31
 - Order context stable-first; move changing state to the end.

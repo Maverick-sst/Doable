@@ -1,4 +1,5 @@
 import {
+  CHANGE_PLANNER_SYSTEM_PROMPT,
   ARCHITECT_SYSTEM_PROMPT,
   BACKEND_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
@@ -43,6 +44,10 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
     "staff-engineer-system",
     STAFF_ENGINEER_SYSTEM_PROMPT,
     "1.1.0",
+  ),
+  CHANGE_PLANNER: versionedPrompt(
+    "change-planner-system",
+    CHANGE_PLANNER_SYSTEM_PROMPT,
   ),
   SCAFFOLD_ENG: versionedPrompt(
     "scaffold-engineer-system",

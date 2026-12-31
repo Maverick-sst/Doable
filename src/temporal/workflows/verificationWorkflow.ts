@@ -8,6 +8,8 @@ import type {
   VerificationWorkflowResult,
 } from "../contracts/verification";
 import {
+  DATABASE_ACTIVITY_TIMEOUT,
+  HEARTBEAT_TIMEOUT,
   REPAIR_ACTIVITY_TIMEOUT,
   VERIFICATION_ACTIVITY_TIMEOUT,
 } from "../workflow-timeouts";
@@ -18,6 +20,7 @@ const verificationActivities = proxyActivities<{
   ): Promise<RunVerificationActivityOutput>;
 }>({
   startToCloseTimeout: VERIFICATION_ACTIVITY_TIMEOUT,
+  heartbeatTimeout: HEARTBEAT_TIMEOUT,
   retry: { maximumAttempts: 1 },
 });
 
@@ -27,15 +30,35 @@ const repairActivities = proxyActivities<{
   ): Promise<RunRepairActivityOutput>;
 }>({
   startToCloseTimeout: REPAIR_ACTIVITY_TIMEOUT,
+  heartbeatTimeout: HEARTBEAT_TIMEOUT,
   retry: { maximumAttempts: 1 },
 });
+
+const { closeInterruptedVerification } = proxyActivities<{
+  closeInterruptedVerification(input: { projectId: string }): Promise<void>;
+}>({
+  startToCloseTimeout: DATABASE_ACTIVITY_TIMEOUT,
+  retry: { maximumAttempts: 5 },
+});
+
+/** Runs the loop and never leaves a report RUNNING, even if a worker dies. */
+export async function verificationWorkflow(
+  input: VerificationWorkflowInput,
+): Promise<VerificationWorkflowResult> {
+  try {
+    return await verifyAndRepair(input);
+  } catch (error) {
+    await closeInterruptedVerification({ projectId: input.projectId });
+    throw error;
+  }
+}
 
 /**
  * One bounded loop: verify, repair, verify again. A later attempt is only
  * meaningful when repair actually changed files. Only the final PASSED report
  * counts as verified; a failed repair leaves the last report FAILED/BLOCKED.
  */
-export async function verificationWorkflow(
+async function verifyAndRepair(
   input: VerificationWorkflowInput,
 ): Promise<VerificationWorkflowResult> {
   const reportIds: string[] = [];

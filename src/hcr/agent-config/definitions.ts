@@ -64,6 +64,14 @@ const SOURCES: DefinitionSource[] = [
     eligibleTools: [],
   },
   {
+    agentId: "change-planner",
+    agentType: "CHANGE_PLANNER",
+    nodeType: NodeType.CHANGE_PLANNER,
+    taskProfile: "planning",
+    outputContract: STRUCTURED_OUTPUT(ArtifactType.CHANGE_PLAN),
+    eligibleTools: [],
+  },
+  {
     agentId: "scaffold-eng",
     agentType: "SCAFFOLD_ENG",
     nodeType: NodeType.SCAFFOLD,

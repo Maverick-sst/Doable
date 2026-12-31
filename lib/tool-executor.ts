@@ -12,6 +12,7 @@ import {
   updateProjectFile,
 } from "@/src/runtime/files";
 import { CRITERION_OUTCOMES } from "@/src/runtime/acceptance";
+import { changeScopeViolation } from "@/src/runtime/workflows/hcr/change-run";
 import { PROJECT_CHECKS, runProjectCheck } from "@/src/runtime/checks";
 import { qaAct, qaOpen, qaRecord, uncheckedLabels } from "@/src/runtime/qa/session";
 import {
@@ -302,7 +303,8 @@ async function dispatchTool(input: {
     case "edit_file": {
       const parsed = parseArgs(EditFileArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
-      return builtinResult(toolName, await editFile(parsed, projectId));
+      return builtinResult(toolName, (await changeScopeViolation(executionId, projectId, parsed.path)) ??
+          (await editFile(parsed, projectId)));
     }
     case "read_file": {
       const parsed = parseArgs(PathArgs, args);
@@ -312,7 +314,8 @@ async function dispatchTool(input: {
     case "delete_file": {
       const parsed = parseArgs(PathArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
-      return builtinResult(toolName, await deleteFile(parsed.path, projectId));
+      return builtinResult(toolName, (await changeScopeViolation(executionId, projectId, parsed.path)) ??
+          (await deleteFile(parsed.path, projectId)));
     }
     case "run_check": {
       const parsed = parseArgs(RunCheckArgs, args);

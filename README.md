@@ -209,6 +209,14 @@ records a result for every acceptance criterion in the approved PRD. Criteria
 start as failing and only QA can mark one passing; engineers do not have the
 tool. A failed must-have fails the check and goes to repair.
 
+### Changing a finished app
+
+Once a build has finished, a new prompt is a change. A change planner reads the
+source and the acceptance criteria, then only the engineers with a task run.
+They can edit the existing files the plan names and add new ones; everything
+else is read-only. QA then rechecks all criteria, including the ones the change
+added. A change cannot start while a check or repair is running.
+
 Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
 default 2). Only a fresh `PASSED` report marks the workspace verified.
 

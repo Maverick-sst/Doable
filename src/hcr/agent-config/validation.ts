@@ -8,6 +8,7 @@ const agentTypeSchema = z.enum([
   "RESEARCHER",
   "PRD_REVIEWER",
   "STAFF_ENGINEER",
+  "CHANGE_PLANNER",
   "SCAFFOLD_ENG",
   "FRONTEND_ENG",
   "BACKEND_ENG",

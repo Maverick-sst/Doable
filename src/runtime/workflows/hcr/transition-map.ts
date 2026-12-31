@@ -18,6 +18,15 @@ export const HCR_TRANSITION_MAP: Partial<Record<NodeType, TransitionEntry>> = {
     nextNodes: [NodeType.FRONTEND_ENG, NodeType.BACKEND_ENG],
     order: 6,
   },
+  // Which of these really run depends on the change plan; see change-run.ts.
+  [NodeType.CHANGE_PLANNER]: { nextNodes: [NodeType.SCAFFOLD], order: 5 },
+};
+
+/** Fixed positions of the nodes that write files, in builds and changes. */
+export const HCR_NODE_ORDER: Partial<Record<NodeType, number>> = {
+  [NodeType.SCAFFOLD]: 5,
+  [NodeType.FRONTEND_ENG]: 6,
+  [NodeType.BACKEND_ENG]: 6,
 };
 
 /**
