@@ -231,9 +231,12 @@ ${task}
     ...toolMessages,
     {
       role: "user",
-      content: [...liveSections, prompt, ...steeringSection(currentContext.steering)].join(
-        "\n\n",
-      ),
+      content: [
+        ...liveSections,
+        prompt,
+        ...steeringSection(currentContext.steering),
+        ...(currentContext.notice ? [currentContext.notice] : []),
+      ].join("\n\n"),
     },
   ];
 }

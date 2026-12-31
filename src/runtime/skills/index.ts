@@ -12,7 +12,7 @@ import type { ToolDefinition } from "@/src/providers";
 
 export const SKILL_TOOL = "load_skill";
 
-const MAX_SKILLS = 50;
+const MAX_SKILLS = 500;
 const MAX_DESCRIPTION_CHARS = 400;
 const MAX_FILE_BYTES = 60_000;
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -199,8 +199,15 @@ export function requestedSkills(skills: Skill[], messages: string[]): string[] {
   return skills.map((skill) => skill.name).filter((name) => words.has(`/${name}`));
 }
 
-/** The list sits in the tool itself, so an agent without skills pays nothing. */
-export function skillTool(skills: Skill[], requested: string[] = []): ToolDefinition {
+/**
+ * The list sits in the tool itself, so an agent without skills pays nothing.
+ * With `unlisted`, agents search for skills instead of reading all of them.
+ */
+export function skillTool(
+  skills: Skill[],
+  requested: string[] = [],
+  unlisted = false,
+): ToolDefinition {
   const asked = requested.length
     ? `\nThe user asked for these by name, so load them first: ${requested.join(", ")}`
     : "";
@@ -210,14 +217,21 @@ export function skillTool(skills: Skill[], requested: string[] = []): ToolDefini
       name: SKILL_TOOL,
       description:
         "Load instructions the user wrote for a kind of task. Load a skill before you " +
-        "start on work it describes, then follow it. Available skills:\n" +
-        skills.map((skill) => `- ${skill.name}: ${skill.description}`).join("\n") +
+        "start on work it describes, then follow it. " +
+        (unlisted
+          ? "Search for skills with find_tools."
+          : `Available skills:\n${skills
+              .map((skill) => `- ${skill.name}: ${skill.description}`)
+              .join("\n")}`) +
         asked,
       parameters: {
         type: "object",
         additionalProperties: false,
         properties: {
-          name: { type: "string", enum: skills.map((skill) => skill.name) },
+          name: {
+            type: "string",
+            ...(unlisted ? {} : { enum: skills.map((skill) => skill.name) }),
+          },
           file: {
             type: "string",
             description: "Another file of the skill that its instructions mention",

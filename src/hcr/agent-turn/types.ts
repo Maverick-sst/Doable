@@ -14,6 +14,8 @@ export interface AgentTurnToolContext {
   toolHistory: AgentToolHistoryEntry[];
   iteration: number;
   scratchpad: string[];
+  /** Something the turn tells the model for this one call. */
+  notice: string | null;
 }
 
 export interface AgentTurnModelCall {
@@ -39,7 +41,7 @@ export interface AgentTurnToolExecution {
 export interface AgentTurnToolRunner {
   execute(input: {
     name: string;
-    arguments: Record<string, string>;
+    arguments: Record<string, unknown>;
     iteration: number;
   }): Promise<AgentTurnToolExecution>;
 }
@@ -113,7 +115,7 @@ export type AgentTurnOutcome =
     })
   | (AgentTurnOutcomeBase & {
       status: "incomplete";
-      reason: "iterations" | "wall_clock";
+      reason: "iterations" | "wall_clock" | "repeating";
     })
   | (AgentTurnOutcomeBase & { status: "held" })
   | (AgentTurnOutcomeBase & { status: "stopped" });

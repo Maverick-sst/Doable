@@ -1,4 +1,5 @@
 import { ArtifactType, NodeStatus, NodeType, Prisma } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 
 import * as contextEngine from "@/src/hcr/context-engine/engine";
@@ -32,8 +33,9 @@ import type { RouteRequirements, ToolDefinition } from "@/src/providers";
 import { assertModelTokenBudget } from "@/src/runtime/model-budget";
 import { checksAvailable } from "@/src/runtime/checks";
 import { markNotesRead, mustHold, steeringNotes } from "@/src/runtime/control";
-import { mcpToolsForAgents } from "@/src/runtime/mcp/tools";
-import { listSkills, requestedSkills, skillTool } from "@/src/runtime/skills";
+import { catalogTools, USE_TOOL } from "@/src/runtime/catalog";
+import { isMcpTool } from "@/src/runtime/mcp/tools";
+import { requestedSkills } from "@/src/runtime/skills";
 import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
@@ -416,24 +418,37 @@ async function extensionTools(
   projectId: string,
   userId: string,
 ): Promise<{ definitions: ToolDefinition[]; unavailable: string[] }> {
-  const [github, mcp, skills, calls] = await Promise.all([
+  const [github, calls] = await Promise.all([
     hasGitHubReadAccess(projectId, userId).catch(() => false),
-    mcpToolsForAgents(),
-    listSkills(),
     prisma.message.findMany({
       where: { projectId, role: "USER", content: { contains: "/" } },
       select: { content: true },
     }),
   ]);
-  const requested = requestedSkills(skills, calls.map((message) => message.content));
+  const { definitions, unavailable } = await catalogTools((skills) =>
+    requestedSkills(skills, calls.map((message) => message.content)),
+  );
   return {
-    definitions: [
-      ...(github ? githubToolDefinitions : []),
-      ...(skills.length > 0 ? [skillTool(skills, requested)] : []),
-      ...mcp.definitions,
-    ],
-    unavailable: mcp.unavailable,
+    definitions: [...(github ? githubToolDefinitions : []), ...definitions],
+    unavailable,
   };
+}
+
+const UseToolArgs = z.object({
+  name: z.string().max(64),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+
+/** A tool found by searching is recorded and checked as the tool it is. */
+function unwrap(name: string, args: Record<string, unknown>): {
+  name: string;
+  args: Record<string, unknown>;
+} | null {
+  if (name !== USE_TOOL) return { name, args };
+  const parsed = UseToolArgs.safeParse(args);
+  // Only plug-in tools: the built-in ones have their own permissions.
+  if (!parsed.success || !isMcpTool(parsed.data.name)) return null;
+  return { name: parsed.data.name, args: parsed.data.arguments };
 }
 
 export async function executeNode(
@@ -670,7 +685,7 @@ export async function executeNode(
         nodeType: nodeConfig.nodeType,
         requirements: routingRequirements,
       }),
-      nextMessages: async ({ toolHistory, iteration, scratchpad }) =>
+      nextMessages: async ({ toolHistory, iteration, scratchpad, notice }) =>
         (
           await requestNodeContext(
             { projectId, executionId, nodeId },
@@ -682,6 +697,7 @@ export async function executeNode(
                 currentTask: prompt,
                 iteration,
                 scratchpad,
+                notice,
                 steering: (await takeNotes()).texts,
               },
               promptEmbedding,
@@ -719,9 +735,13 @@ export async function executeNode(
             return { content: "completed", completesTurn: true };
           }
 
+          const call = unwrap(name, args);
+          if (!call) {
+            return { content: "Error: use_tool needs the name of a tool find_tools found" };
+          }
           const toolResult = await executeToolWithAudit(
-            name,
-            args,
+            call.name,
+            call.args,
             projectId,
             input.userId,
             executionId,
@@ -729,7 +749,7 @@ export async function executeNode(
             iteration,
           );
           await handleToolCompletion(executionId, nodeId, {
-            tool: name,
+            tool: call.name,
             audit: toolResult.audit,
             iteration,
           });

@@ -1,6 +1,7 @@
 import type { LLmMessage } from "@/src/shared/types";
 import type { ChatResult } from "@/src/providers";
 import { estimateUsageCost } from "@/src/providers/cost";
+import { repairArguments } from "./arguments";
 import {
   AgentTurnOutputError,
   type AgentToolHistoryEntry,
@@ -10,6 +11,17 @@ import {
 
 /** A mis-shaped structured reply is retried, then reported as a failure. */
 const MAX_STRUCTURED_ATTEMPTS = 3;
+
+/** The same call with the same answer, in a row: say so, then give up. */
+const REPEATS_TO_WARN = 3;
+const REPEATS_TO_STOP = 6;
+/** Replies without a tool call that get a reminder before the turn stops. */
+const MAX_REMINDERS = 2;
+const LAST_STEPS = 5;
+
+const REMINDER =
+  "Your last reply used no tool, so nothing happened. If the work is done, call " +
+  "mark_complete. Otherwise go on with the next tool call.";
 
 async function emitUsage(
   input: RunAgentTurnInput,
@@ -103,13 +115,13 @@ async function runStructuredTurn(
   );
 }
 
-function parseToolArguments(raw: string): Record<string, string> | null {
+function parseToolArguments(raw: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return null;
     }
-    return parsed as Record<string, string>;
+    return parsed as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -144,6 +156,28 @@ function unansweredCalls(history: AgentToolHistoryEntry[]): PendingToolCall[] {
   }[])
     .filter((call) => !answered.has(call.id))
     .map((call) => ({ id: call.id, ...call.function }));
+}
+
+/** How often the newest call was made in a row with the same answer. */
+function repeatsAtEnd(history: AgentToolHistoryEntry[]): number {
+  const answers = new Map<string, string>();
+  const steps: string[] = [];
+  for (const entry of history) {
+    if (entry.role === "tool") answers.set(entry.tool_call_id, entry.content);
+  }
+  for (const entry of history) {
+    if (entry.role !== "assistant") continue;
+    for (const call of (entry.tool_calls ?? []) as {
+      id: string;
+      function: { name: string; arguments: string };
+    }[]) {
+      const { name, arguments: args } = call.function;
+      steps.push(JSON.stringify([name, args, answers.get(call.id) ?? null]));
+    }
+  }
+  const last = steps.at(-1);
+  const different = steps.findLastIndex((step) => step !== last);
+  return steps.length - 1 - different;
 }
 
 /** Rebuilds the short step log from saved results. */
@@ -248,7 +282,10 @@ async function runToolTurn(
       }
       const result = await input.toolRunner.execute({
         name: toolCall.name,
-        arguments: args,
+        arguments: repairArguments(
+          args,
+          allowedTools.find((tool) => tool.function.name === toolCall.name),
+        ),
         iteration: iterations,
       });
       scratchpad.push(
@@ -276,7 +313,32 @@ async function runToolTurn(
     return { status: "completed", output: null, ...settle() };
   }
 
+  let reminders = 0;
+  let reminded = false;
+
+  /** At most one, the most pressing first. */
+  function noticeFor(repeats: number): string | null {
+    const left = maxIterations - iterations + 1;
+    if (left <= LAST_STEPS && maxIterations > LAST_STEPS) {
+      return (
+        `You have ${left} step${left === 1 ? "" : "s"} left. Leave the project in a ` +
+        "working state, then call mark_complete and say what is missing."
+      );
+    }
+    if (repeats >= REPEATS_TO_WARN) {
+      return (
+        `You made the same call ${repeats} times and got the same answer. ` +
+        "Repeating it will not help. Try something else."
+      );
+    }
+    return reminded ? REMINDER : null;
+  }
+
   while (iterations < maxIterations) {
+    const repeats = repeatsAtEnd(toolHistory);
+    if (repeats >= REPEATS_TO_STOP) {
+      return { status: "incomplete", reason: "repeating", ...settle() };
+    }
     if (now() - startedAt >= wallClockMs) {
       return { status: "incomplete", reason: "wall_clock", ...settle() };
     }
@@ -284,16 +346,29 @@ async function runToolTurn(
     iterations++;
 
     const messages = input.nextMessages
-      ? await input.nextMessages({ toolHistory, iteration: iterations, scratchpad })
+      ? await input.nextMessages({
+          toolHistory,
+          iteration: iterations,
+          scratchpad,
+          notice: noticeFor(repeats),
+        })
       : input.messages;
 
     const callStarted = now();
     const response = await input.model.call({ messages, tools: allowedTools });
     await emitUsage(input, response, now() - callStarted);
 
-    if (!response.content && response.toolCalls.length === 0) {
-      return { status: "stopped", ...settle() };
+    if (response.toolCalls.length === 0) {
+      if (response.content) {
+        toolHistory.push({ role: "assistant", content: response.content, tool_calls: [] });
+      }
+      // Not saved: a retry should ask again rather than replay the stop.
+      if (reminders >= MAX_REMINDERS) return { status: "stopped", ...settle() };
+      reminders++;
+      reminded = true;
+      continue;
     }
+    reminded = false;
 
     toolHistory.push({
       role: "assistant",
@@ -304,11 +379,6 @@ async function runToolTurn(
         function: { name: call.name, arguments: call.arguments },
       })),
     });
-
-    // Not saved: a retry should ask again rather than replay the stop.
-    if (response.toolCalls.length === 0) {
-      return { status: "stopped", ...settle() };
-    }
 
     await save();
     if (await hold()) return { status: "held", ...settle() };

@@ -39,6 +39,25 @@ async function shortensConversation(projectId: string): Promise<void> {
   );
 }
 
+const MANY_TOOLS = 60;
+const NO_SERVER = "Build it without a server";
+
+/** Waits for the build, then gives its frontend engineer. */
+async function engineerOf(projectId: string, executionId: string) {
+  const deadline = Date.now() + LIMIT_MS;
+  for (;;) {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+    assert(project.status !== ProjectStatus.FAILED, `failed: ${project.failureReason}`);
+    if (project.status === ProjectStatus.IDLE) break;
+    assert(Date.now() < deadline, "the build finishes in time");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return prisma.node.findFirstOrThrow({
+    where: { executionId, type: NodeType.FRONTEND_ENG },
+    include: { toolCalls: true, events: true },
+  });
+}
+
 async function main(): Promise<void> {
   const user = await getCurrentUser();
   assert(user, "local user exists");
@@ -54,30 +73,24 @@ async function main(): Promise<void> {
     "---\nname: drill\ndescription: For every page\n---\nUse a heading.\n",
   );
   const server = path.resolve("tests/fixtures/mcp-server.mjs");
-  await writeFile(
-    config,
-    JSON.stringify({
-      mcpServers: { drill: { command: "node", args: [server] }, gone: { command: "doable-none" } },
-    }),
-  );
+  const connect = (otherTools: number): Promise<void> =>
+    writeFile(
+      config,
+      JSON.stringify({
+        mcpServers: {
+          drill: { command: "node", args: [server], env: { FIXTURE_TOOLS: String(otherTools) } },
+          gone: { command: "doable-none" },
+        },
+      }),
+    );
+  await connect(0);
 
   await prisma.project.deleteMany({ where: { name: PROJECT_NAME } });
   const projectId = await seedApprovedPlan(user.id, PROJECT_NAME);
   try {
     await prisma.project.update({ where: { id: projectId }, data: { model: PICKED_MODEL } });
     const run = await startBuild({ projectId, userId: user.id, prompt: "/drill Build it" });
-    const deadline = Date.now() + LIMIT_MS;
-    for (;;) {
-      const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
-      assert(project.status !== ProjectStatus.FAILED, `failed: ${project.failureReason}`);
-      if (project.status === ProjectStatus.IDLE) break;
-      assert(Date.now() < deadline, "the build finishes in time");
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    const node = await prisma.node.findFirstOrThrow({
-      where: { executionId: run.executionId, type: NodeType.FRONTEND_ENG },
-      include: { toolCalls: true, events: true },
-    });
+    const node = await engineerOf(projectId, run.executionId);
     const call = (tool: string) => node.toolCalls.find((item) => item.tool === tool);
     assert(call("load_skill")?.status === "SUCCEEDED", "the engineer loaded the skill");
     const asked = call("mcp__drill__lookup");
@@ -97,6 +110,18 @@ async function main(): Promise<void> {
       "every agent used the model picked for the project",
     );
     await shortensConversation(projectId);
+
+    await connect(MANY_TOOLS);
+    const searching = await seedApprovedPlan(user.id, PROJECT_NAME);
+    const second = await startBuild({ projectId: searching, userId: user.id, prompt: NO_SERVER });
+    const { toolCalls } = await engineerOf(searching, second.executionId);
+    const used = toolCalls.filter((item) => item.status === "SUCCEEDED").map((item) => item.tool);
+    assert(used.includes("find_tools"), "the engineer searched among many tools");
+    assert(used.includes("mcp__drill__lookup"), "and used the one that fits");
+    const backend = await prisma.node.count({
+      where: { executionId: second.executionId, type: NodeType.BACKEND_ENG },
+    });
+    assert(backend === 0, "no backend engineer ran for a plan without backend work");
     console.log("Extensions drill: PASS");
   } finally {
     await prisma.project.deleteMany({ where: { name: PROJECT_NAME } });
