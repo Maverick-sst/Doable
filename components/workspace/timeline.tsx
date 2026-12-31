@@ -6,11 +6,11 @@ import remarkGfm from "remark-gfm";
 import { BrandMark } from "@/components/brand";
 import {
   CheckIcon,
+  ChecklistIcon,
   ChevronIcon,
   CloseIcon,
   CloudIcon,
   EyeIcon,
-  LayersIcon,
 } from "@/components/icons";
 import { Badge, Button, cn, statusTone } from "@/components/ui";
 import { agentName, type Criterion, type TimelineItem } from "./types";
@@ -149,7 +149,7 @@ function PlanItem({
   onRevise: () => void;
 }) {
   return (
-    <Row mark={<LayersIcon className="size-4 text-brand" />}>
+    <Row mark={<ChecklistIcon className="size-4 text-brand" />}>
       <section aria-label="Plan" className="rounded-2xl border border-success-line bg-canvas">
         <h3 className="border-b border-line px-4 py-3 text-[14px] font-medium text-brand">
           {item.decided ? "The plan" : "Here is the plan"}

@@ -118,6 +118,21 @@ export function evidenceScreenshot(evidence: unknown): string | null {
   return text(record(record(evidence).browser).screenshotUrl);
 }
 
+/** A tool call in the user's words. Leaves out what it returned. */
+export function describeStep(call: {
+  id: string;
+  tool: string;
+  subject: string | null;
+  status: string;
+}): Omit<TimelineStep, "detail"> {
+  return {
+    id: call.id,
+    label: LABELS[call.tool] ?? call.tool.replaceAll("_", " "),
+    subject: call.subject,
+    status: STEP_STATUS[call.status] ?? "failed",
+  };
+}
+
 function agentItem(node: TimelineRecords["nodes"][number]): TimelineItem {
   const closing = node.toolCalls.find(
     (call) => call.tool === "mark_complete" && call.status === "SUCCEEDED",
@@ -133,10 +148,7 @@ function agentItem(node: TimelineRecords["nodes"][number]): TimelineItem {
     steps: node.toolCalls
       .filter((call) => call.tool !== "mark_complete")
       .map((call) => ({
-        id: call.id,
-        label: LABELS[call.tool] ?? call.tool.replaceAll("_", " "),
-        subject: call.subject,
-        status: STEP_STATUS[call.status] ?? "failed",
+        ...describeStep(call),
         detail: call.tool === "run_check" ? call.result : null,
       })),
   };

@@ -1,6 +1,6 @@
 /**
  * UI drill. Uses the production build the way a person does, in a real browser:
- * idea, plan, build, code; then preview, GitHub menu and deploy of a finished
+ * idea, plan, build, code, run graph and its replay; then preview, GitHub menu and deploy of a finished
  * app; then every page at phone width. Once in daylight and once at night.
  *
  *   bun run build
@@ -31,6 +31,7 @@ async function ideaToCode(page: Page, shoot: Shoot): Promise<void> {
   await page.locator('button[title="package.json"]').click();
   await page.locator(".cm-content").waitFor();
   await shoot("code");
+  await underTheHood(page, shoot);
 }
 
 async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void> {
@@ -48,6 +49,22 @@ async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void
   const card = page.getByRole("region", { name: "Deployment" });
   await card.getByText("Live", { exact: true }).waitFor();
   await shoot("live");
+}
+
+async function underTheHood(page: Page, shoot: Shoot): Promise<void> {
+  await page.getByLabel("Under the hood").click();
+  const planner = page.locator(".react-flow__node", { hasText: "Planner" });
+  await planner.waitFor();
+  await page.locator(".react-flow__node", { hasText: "Check" }).first().waitFor();
+  await planner.click();
+  const details = page.getByRole("complementary", { name: "Planner details" });
+  await details.getByText("What it was given").waitFor();
+  await shoot("hood");
+  // At the very start of the run the planner had not begun.
+  await page.getByLabel("Moment in the run").press("Home");
+  await details.getByText("Has not started").waitFor();
+  await page.getByLabel("Moment in the run").press("End");
+  await details.getByText("Finished").waitFor();
 }
 
 /** On a phone nothing may sit outside the screen, where it cannot be reached. */
@@ -71,7 +88,7 @@ async function run(): Promise<void> {
   if (!user) throw new Error("No local user");
   const browser = await chromium.launch({ executablePath });
   try {
-    for (const colorScheme of SCHEMES) {
+    await Promise.all(SCHEMES.map(async (colorScheme) => {
       const { projectId } = await seedClicker(user.id, `ui-drill-${colorScheme}`, {
         working: true,
       });
@@ -98,9 +115,9 @@ async function run(): Promise<void> {
         throw error;
       }
       if (errors.length) throw new Error(`Page errors: ${errors.join("; ")}`);
-      console.log(`[verify-ui] ${colorScheme}: idea, plan, build, code, preview, live, phone`);
+      console.log(`[verify-ui] ${colorScheme}: idea, plan, build, code, hood, preview, live, phone`);
       await page.close();
-    }
+    }));
   } finally {
     await browser.close();
   }

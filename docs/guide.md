@@ -17,6 +17,10 @@ A project has the conversation on the left and the app on the right:
   the folder in VS Code, or copies a command for
   [px0](https://github.com/px0-ai/px0), a fast reader for large projects. Neither
   is included.
+- **Under the hood** draws a run as a graph of agents. Click one for its model,
+  tokens, context, steps and results; drag the bar, or press Replay, to see an
+  earlier moment. It links to the same run in Temporal's dashboard when that is
+  running (`TEMPORAL_UI_URL`).
 - **Details** holds deployments, checks, GitHub and the agents' documents.
 - The **GitHub** menu pushes the code. After a push it also opens Codespaces,
   github.dev and the fork page.

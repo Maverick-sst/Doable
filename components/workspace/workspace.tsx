@@ -15,17 +15,19 @@ import {
   PanelIcon,
   RefreshIcon,
   SlidersIcon,
+  StackIcon,
 } from "@/components/icons";
 import { Button, EmptyState, Spinner, cn } from "@/components/ui";
 import { CodePane } from "./code-pane";
 import { DetailsPane, type DetailsTab } from "./details-pane";
 import { GitHubMenu } from "./github-menu";
+import { HoodPane } from "./hood/hood-pane";
 import { PreviewPane, previewUrl, type PreviewSource } from "./preview-pane";
 import { Timeline } from "./timeline";
 import { AGENTS } from "./types";
 import { useProject, type ProjectState } from "./use-project";
 
-type View = "preview" | "code" | "details";
+type View = "preview" | "code" | "hood" | "details";
 
 const MIN_CHAT = 340;
 const MIN_PANE = 380;
@@ -284,7 +286,7 @@ export function Workspace({ projectId }: { projectId: string }) {
               className="w-1.5 shrink-0 cursor-col-resize touch-none border-l border-line hover:bg-active max-lg:hidden"
             />
             <section aria-label="Your app" className="flex min-w-0 flex-1 flex-col">
-              <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
+              <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3 max-sm:gap-0.5 max-sm:px-2">
                 <div className="flex rounded-lg border border-line p-0.5">
                   {(["preview", "live"] as const).map((item) => {
                     const active = view === "preview" && source === item;
@@ -316,6 +318,7 @@ export function Workspace({ projectId }: { projectId: string }) {
                 {(
                   [
                     ["code", "Code", CodeIcon],
+                    ["hood", "Under the hood", StackIcon],
                     ["details", "Details", SlidersIcon],
                   ] as const
                 ).map(([id, label, Icon]) => (
@@ -404,6 +407,7 @@ export function Workspace({ projectId }: { projectId: string }) {
                   />
                 ) : null}
                 {view === "code" ? <CodePane projectId={projectId} version={version} /> : null}
+                {view === "hood" ? <HoodPane projectId={projectId} version={version} /> : null}
                 {view === "details" && snapshot ? (
                   <DetailsPane
                     projectId={projectId}

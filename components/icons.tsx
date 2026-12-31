@@ -67,6 +67,13 @@ export const PanelIcon = icon(
     <path d="M14 5v14" />
   </>,
 );
+/** Three sheets, one above the other: what lies underneath. */
+export const StackIcon = icon(
+  <path d="m12 3 8.5 4.300L12 11.600 3.500 7.300zM3.500 12l8.500 4.300L20.500 12M3.500 16.700 12 21l8.500-4.300" />,
+);
+export const ChecklistIcon = icon(
+  <path d="m4 6.500 1.500 1.500L8 5M4 13l1.500 1.500L8 11.500M4 19.500 5.500 21 8 18M12 6.500h8M12 13h8M12 19.500h8" />,
+);
 export const LayersIcon = icon(
   <path d="m12 4 8.5 4.500L12 13 3.5 8.500zM4 13l8 4.200L20 13" />,
 );
