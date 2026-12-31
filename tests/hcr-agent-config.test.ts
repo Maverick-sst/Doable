@@ -276,7 +276,7 @@ function cloneConfig(agentType: AgentType = "ARCHITECT"): AgentConfig {
   ) as AgentConfig;
 }
 
-describe("Versioned prompt identity (D2)", () => {
+describe("Versioned prompt identity", () => {
   test("every agent resolves to a versioned prompt matching its instructions", async () => {
     for (const agentType of EXPECTED_AGENTS) {
       const config = await agentConfigProvider.resolve({ agentType });
@@ -295,7 +295,7 @@ describe("Versioned prompt identity (D2)", () => {
   });
 });
 
-describe("Configuration validation (D2)", () => {
+describe("Configuration validation", () => {
   test("every built-in configuration validates", () => {
     for (const agentType of EXPECTED_AGENTS) {
       expect(() => validateAgentConfig(cloneConfig(agentType))).not.toThrow();
@@ -360,7 +360,7 @@ describe("Configuration validation (D2)", () => {
   });
 });
 
-describe("Configuration hash (D2)", () => {
+describe("Configuration hash", () => {
   test("hash is stable across key insertion order", () => {
     const config = cloneConfig();
     const reordered = Object.fromEntries(
@@ -383,7 +383,7 @@ describe("Configuration hash (D2)", () => {
   });
 });
 
-describe("Derived node registry (D2)", () => {
+describe("Derived node registry", () => {
   test("AGENT_REGISTRY mirrors the single agent catalog", () => {
     for (const agentType of EXPECTED_AGENTS) {
       const nodeType = NODE_FOR_AGENT[agentType];

@@ -1,8 +1,7 @@
 # AGENTS.md — Doable
 
 Doable is a local-first AI software engineering workspace. Read this file and
-`README.md` before changing code. The checked-in code is the source of truth;
-historical PRDs describe intent, not necessarily the current implementation.
+`README.md` before changing code. The checked-in code is the source of truth.
 
 ## Current stack
 
@@ -126,10 +125,10 @@ approval.
 
 ## Further reading
 
-- `README.md`
-- `docs/architecture/current-state.md`
+- `README.md`, `CONTRIBUTING.md`
+- `docs/architecture.md`
+- `docs/guide.md`, `docs/configuration.md`
 - `docs/adr/`
-- `docs/prd/`
-- `PHASE_4_PRD.md`, `PHASE_5.MD` (historical)
-- `d-2/hcr/HCR_KNOWN_CAVEATS.md`
-- `d-3/agent_configuration/`
+
+Keep plans, PRDs and working notes out of the repository. Update `docs/` when
+behavior changes.
