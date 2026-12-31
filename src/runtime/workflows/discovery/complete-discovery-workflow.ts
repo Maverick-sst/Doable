@@ -74,8 +74,12 @@ export async function completeDiscoveryWorkflow(input: CompleteDiscoveryInput) {
       },
     });
 
-    await tx.project.update({
-      where: { id: projectId },
+    // Never pulls a project back out of a build that has just started.
+    await tx.project.updateMany({
+      where: {
+        id: projectId,
+        status: { in: [ProjectStatus.DISCOVERY, ProjectStatus.PENDING] },
+      },
       data: { status: ProjectStatus.PENDING, failureReason: null },
     });
 

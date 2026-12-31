@@ -204,7 +204,7 @@ export function GitHubPanel({ projectId }: { projectId: string }) {
   const disabled = busy || !state.configured;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+    <div className="space-y-5">
       <div className="space-y-5">
         <Card>
           <CardHeader

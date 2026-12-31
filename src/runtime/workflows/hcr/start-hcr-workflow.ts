@@ -111,15 +111,7 @@ export async function startHcrRun(
       },
     });
 
-    const node = await tx.node.create({
-      data: {
-        executionId: execution.id,
-        type: firstNode,
-        status: NodeStatus.CREATED,
-        order: 1,
-      },
-    });
-
+    // Before the node: the timeline shows them in the order they were made.
     const message = await tx.message.create({
       data: {
         projectId: input.projectId,
@@ -128,6 +120,15 @@ export async function startHcrRun(
         phase: MessagePhase.BUILD,
         workflowId: workflow.id,
         executionId: execution.id,
+      },
+    });
+
+    const node = await tx.node.create({
+      data: {
+        executionId: execution.id,
+        type: firstNode,
+        status: NodeStatus.CREATED,
+        order: 1,
       },
     });
 

@@ -1,0 +1,431 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { AppShell } from "@/components/app-shell";
+import { Composer } from "@/components/composer";
+import {
+  ArrowDownIcon,
+  CloseIcon,
+  CloudIcon,
+  CodeIcon,
+  DownloadIcon,
+  ExternalIcon,
+  EyeIcon,
+  PanelIcon,
+  RefreshIcon,
+  SlidersIcon,
+} from "@/components/icons";
+import { Button, EmptyState, Spinner, cn } from "@/components/ui";
+import { CodePane } from "./code-pane";
+import { DetailsPane, type DetailsTab } from "./details-pane";
+import { GitHubMenu } from "./github-menu";
+import { PreviewPane, previewUrl, type PreviewSource } from "./preview-pane";
+import { Timeline } from "./timeline";
+import { AGENTS } from "./types";
+import { useProject, type ProjectState } from "./use-project";
+
+type View = "preview" | "code" | "details";
+
+const MIN_CHAT = 340;
+const MIN_PANE = 380;
+const DEFAULT_CHAT = 480;
+const KEY_STEP = 24;
+/** Closer to the end than this counts as following along. */
+const FOLLOW_PX = 120;
+
+const ICON_BUTTON =
+  "grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink";
+
+/** One line above the composer: what is going on, or what is needed. */
+function stripText(project: ProjectState): string | null {
+  const running = project.snapshot?.items.findLast(
+    (item) => item.kind === "agent" && item.status === "RUNNING",
+  );
+  if (running?.kind === "agent") {
+    return `${AGENTS[running.agent]?.doing ?? "Working"}…`;
+  }
+  if (project.building) return "Starting the build…";
+  if (project.checking) return "Checking the app. You can ask for changes after that.";
+  if (project.deploying) return "Deploying…";
+  return null;
+}
+
+function placeholder(project: ProjectState): string {
+  if (project.planReady) return "Say what should be different about the plan";
+  if (project.planning) return "Answer, or add what matters to you";
+  if (project.canResume) return "Resume the build to continue";
+  return "Describe a change";
+}
+
+export function Workspace({ projectId }: { projectId: string }) {
+  const project = useProject(projectId);
+  const [text, setText] = useState("");
+  const [view, setView] = useState<View | null>(null);
+  const [details, setDetails] = useState<DetailsTab>("deploy");
+  const [source, setSource] = useState<PreviewSource>("preview");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [chatWidth, setChatWidth] = useState(DEFAULT_CHAT);
+  const [now, setNow] = useState(0);
+  const [following, setFollowing] = useState(true);
+  const chat = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+
+  const { snapshot } = project;
+  const started = snapshot?.status.build !== null && snapshot !== null;
+
+  // The pane opens by itself once there is something to watch.
+  const [opened, setOpened] = useState(false);
+  if (started && !opened) {
+    setOpened(true);
+    setView("preview");
+  }
+
+  useEffect(() => {
+    const tick = (): void => setNow(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, []);
+
+  const items = snapshot?.items;
+  useEffect(() => {
+    if (following) chat.current?.scrollTo({ top: chat.current.scrollHeight });
+  }, [following, items, project.pending, project.busy, view]);
+
+  if (project.missing) {
+    return (
+      <AppShell padded>
+        <EmptyState
+          title="This project does not exist"
+          description="It may have been deleted."
+          action={
+            <Link href="/" className="text-[13px] text-brand hover:underline">
+              Back to Home
+            </Link>
+          }
+        />
+      </AppShell>
+    );
+  }
+
+  async function submit(): Promise<void> {
+    const sent = text.trim();
+    setText("");
+    setFollowing(true);
+    // A failed message goes back into the box instead of being lost.
+    if (!(await project.send(sent))) setText((current) => current || sent);
+  }
+
+  function resize(width: number): void {
+    const total = frame.current?.clientWidth ?? 0;
+    setChatWidth(Math.max(MIN_CHAT, Math.min(width, total - MIN_PANE)));
+  }
+
+  function focusComposer(): void {
+    composer.current?.querySelector("textarea")?.focus();
+  }
+
+  const strip = stripText(project);
+  const url = previewUrl(source, snapshot?.verification ?? null, snapshot?.items ?? [], now);
+  const working = project.building || project.checking || project.deploying;
+  // Agents write files as they go, so the file list follows their steps.
+  const steps = items?.reduce(
+    (count, item) => count + (item.kind === "agent" ? item.steps.length + 1 : 1),
+    0,
+  );
+  const version = `${steps ?? 0}-${snapshot?.status.status ?? ""}`;
+
+  const chatColumn = (
+    <section
+      aria-label="Conversation"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col",
+        view ? "max-lg:hidden lg:w-[var(--chat)] lg:shrink-0" : "flex-1",
+      )}
+      style={{ ["--chat" as string]: `${chatWidth}px` }}
+    >
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={chat}
+          onScroll={(event) => {
+            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+            setFollowing(scrollHeight - scrollTop - clientHeight < FOLLOW_PX);
+          }}
+          className="h-full overflow-y-auto px-4 py-6"
+        >
+          <div className="mx-auto max-w-[760px]">
+            {snapshot ? (
+              <Timeline
+                items={snapshot.items}
+                pending={project.pending}
+                thinking={project.busy && project.planning}
+                criteria={snapshot.criteria}
+                planReady={project.planReady}
+                busy={project.busy}
+                onApprove={() => void project.approve()}
+                onRevise={focusComposer}
+                onOpenDeploy={() => {
+                  setDetails("deploy");
+                  setView("details");
+                }}
+              />
+            ) : (
+              <Spinner label="Opening the project" />
+            )}
+          </div>
+        </div>
+        {!following ? (
+          <button
+            type="button"
+            aria-label="Go to the latest"
+            onClick={() => setFollowing(true)}
+            className="absolute bottom-3 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-accent text-accent-foreground shadow-lg"
+          >
+            <ArrowDownIcon />
+          </button>
+        ) : null}
+      </div>
+      <div ref={composer} className="mx-auto w-full max-w-[792px] px-3 pb-3">
+        {project.error ? (
+          <p role="alert" className="mb-2 rounded-xl bg-danger-soft px-3.5 py-2 text-[13px] text-danger">
+            {project.error}
+          </p>
+        ) : null}
+        {project.canResume ? (
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-warning-soft px-3.5 py-2 text-[13px] text-warning">
+            <span className="min-w-0 flex-1">
+              {snapshot?.status.status === "INCOMPLETE"
+                ? "The build paused before it was finished. Its files are kept."
+                : "The build stopped. It can continue from the step that failed."}
+            </span>
+            <Button disabled={project.busy} onClick={() => void project.resume()}>
+              Resume
+            </Button>
+          </div>
+        ) : null}
+        {strip ? (
+          <p aria-live="polite" className="mb-1.5 flex items-center gap-2 px-3 text-[13px] text-muted">
+            <span className="size-1.5 animate-pulse rounded-full bg-brand" />
+            {strip}
+          </p>
+        ) : null}
+        <Composer
+          value={text}
+          onChange={setText}
+          onSubmit={() => void submit()}
+          onStop={
+            project.building
+              ? () => {
+                  if (window.confirm("Stop the build?")) void project.stop();
+                }
+              : undefined
+          }
+          label="Message the agents"
+          placeholder={placeholder(project)}
+          disabled={!snapshot || working || project.canResume}
+          busy={project.busy}
+          mode={project.planning ? project.mode : undefined}
+          onModeChange={project.setMode}
+          extras={
+            started ? (
+              <a
+                href={`/api/projects/${projectId}/export`}
+                aria-label="Download as ZIP"
+                title="Download as ZIP"
+                className={ICON_BUTTON}
+              >
+                <DownloadIcon />
+              </a>
+            ) : null
+          }
+        />
+      </div>
+    </section>
+  );
+
+  return (
+    <AppShell>
+      <div ref={frame} className="relative flex h-full">
+        {chatColumn}
+        {view === null ? (
+          <div className="absolute right-3 top-3 flex gap-1 rounded-xl border border-line bg-canvas p-1">
+            <button
+              type="button"
+              aria-label="Open preview"
+              title="Open preview"
+              className={ICON_BUTTON}
+              onClick={() => setView("preview")}
+            >
+              <PanelIcon />
+            </button>
+          </div>
+        ) : (
+          <>
+            <div
+              role="separator"
+              aria-label="Resize the conversation"
+              aria-orientation="vertical"
+              aria-valuenow={Math.round(chatWidth)}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") resize(chatWidth - KEY_STEP);
+                if (event.key === "ArrowRight") resize(chatWidth + KEY_STEP);
+              }}
+              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+              onPointerMove={(event) => {
+                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                resize(event.clientX - (frame.current?.getBoundingClientRect().left ?? 0));
+              }}
+              className="w-1.5 shrink-0 cursor-col-resize touch-none border-l border-line hover:bg-active max-lg:hidden"
+            />
+            <section aria-label="Your app" className="flex min-w-0 flex-1 flex-col">
+              <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
+                <div className="flex rounded-lg border border-line p-0.5">
+                  {(["preview", "live"] as const).map((item) => {
+                    const active = view === "preview" && source === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-label={item}
+                        aria-pressed={active}
+                        onClick={() => {
+                          setSource(item);
+                          setView("preview");
+                        }}
+                        className={cn(
+                          "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium capitalize",
+                          active ? "bg-active text-ink" : "text-muted hover:text-ink",
+                        )}
+                      >
+                        {item === "preview" ? (
+                          <EyeIcon className="size-3.5" />
+                        ) : (
+                          <CloudIcon className="size-3.5" />
+                        )}
+                        <span className="max-sm:hidden">{item}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(
+                  [
+                    ["code", "Code", CodeIcon],
+                    ["details", "Details", SlidersIcon],
+                  ] as const
+                ).map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={view === id}
+                    title={label}
+                    onClick={() => setView(id)}
+                    className={cn(ICON_BUTTON, view === id && "bg-active text-ink")}
+                  >
+                    <Icon />
+                  </button>
+                ))}
+                <span className="flex-1" />
+                {view === "preview" && url ? (
+                  <>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Open in a new tab"
+                      title="Open in a new tab"
+                      className={ICON_BUTTON}
+                    >
+                      <ExternalIcon />
+                    </a>
+                    <button
+                      type="button"
+                      aria-label="Refresh"
+                      title="Refresh"
+                      className={cn(ICON_BUTTON, "max-sm:hidden")}
+                      onClick={() => setReloadKey((key) => key + 1)}
+                    >
+                      <RefreshIcon />
+                    </button>
+                  </>
+                ) : null}
+                <GitHubMenu
+                  projectId={projectId}
+                  onPush={() => {
+                    setDetails("github");
+                    setView("details");
+                  }}
+                />
+                <Button
+                  aria-label="Deploy"
+                  className="h-8 px-3.5 text-[13px] max-sm:px-2.5"
+                  onClick={() => {
+                    setDetails("deploy");
+                    setView("details");
+                  }}
+                >
+                  <CloudIcon />
+                  <span className="max-sm:hidden">Deploy</span>
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  title="Close"
+                  className={ICON_BUTTON}
+                  onClick={() => setView(null)}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">
+                {view === "preview" ? (
+                  <PreviewPane
+                    url={url}
+                    source={source}
+                    reloadKey={reloadKey}
+                    items={snapshot?.items ?? []}
+                    building={project.building}
+                    checking={project.checking}
+                    built={snapshot?.status.built ?? false}
+                    failed={
+                      snapshot?.verification !== null &&
+                      snapshot?.verification?.previewUrl === null &&
+                      !project.checking
+                    }
+                    busy={project.busy}
+                    onCheck={() => void project.check()}
+                    onShowCode={() => setView("code")}
+                  />
+                ) : null}
+                {view === "code" ? <CodePane projectId={projectId} version={version} /> : null}
+                {view === "details" && snapshot ? (
+                  <DetailsPane
+                    projectId={projectId}
+                    tab={details}
+                    onTab={setDetails}
+                    version={version}
+                    verification={snapshot.verification}
+                    criteria={snapshot.criteria}
+                    status={snapshot.status}
+                    checkDisabled={project.busy || working || !snapshot.status.built}
+                    onCheck={() => void project.check()}
+                    onRequestChange={(prompt) => {
+                      setText(prompt);
+                      focusComposer();
+                    }}
+                  />
+                ) : null}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
+}

@@ -1,4 +1,4 @@
-import { ProjectWorkspace } from "@/components/project-workspace";
+import { Workspace } from "@/components/workspace/workspace";
 
 export default async function ProjectPage({
   params,
@@ -6,5 +6,5 @@ export default async function ProjectPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <ProjectWorkspace projectId={id} />;
+  return <Workspace projectId={id} />;
 }

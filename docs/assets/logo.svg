@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Doable">
-  <rect x="1" y="1" width="126" height="126" rx="34" fill="#101211" stroke="#2c312e" stroke-width="2"/>
-  <rect x="31" y="32" width="15" height="64" rx="4" fill="#fff"/>
-  <path d="M56 32h9a32 32 0 0 1 0 64h-9a4 4 0 0 1-4-4V36a4 4 0 0 1 4-4z" fill="#5ee6a8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Doable">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#3f8fe8" />
+      <stop offset="1" stop-color="#8cc5fa" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#sky)" />
+  <g fill="#fff" transform="translate(9.6 9.6) scale(.7)">
+    <path d="M8 30a22 22 0 0 1 44 0Z" />
+    <path d="M12 34h44a22 22 0 0 1-44 0Z" />
+  </g>
 </svg>

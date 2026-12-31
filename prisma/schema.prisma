@@ -371,6 +371,8 @@ model ToolCall {
   tool            String
   toolVersion     String?
   argumentsHash   String
+  /// What the call was about, for the user: a path, a check or a summary.
+  subject         String?
   status          ToolCallStatus  @default(STARTED)
   result          String?         @db.Text
   errorCode       String?

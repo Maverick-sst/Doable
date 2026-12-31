@@ -7,6 +7,8 @@ import {
   FileConflictError,
   listProjectFiles,
 } from "@/src/runtime/files";
+import { getAuthMode } from "@/src/auth";
+import { getProjectRoot } from "@/src/runtime/workspace";
 
 export async function GET(
   _request: Request,
@@ -24,7 +26,11 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ files: await listProjectFiles(projectId) });
+  return NextResponse.json({
+    files: await listProjectFiles(projectId),
+    // For "Open in": only useful, and only safe to tell, on the user's machine.
+    folder: getAuthMode() === "local" ? getProjectRoot(projectId) : null,
+  });
 }
 
 export async function POST(

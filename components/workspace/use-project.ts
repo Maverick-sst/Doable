@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Mode } from "@/components/composer";
+import { closeTab, openTab } from "@/components/open-tabs";
+import { takeFirstPrompt } from "./handoff";
+import type { Criterion, ProjectStatus, TimelineItem, Verification } from "./types";
+
+const ACTIVE_POLL_MS = 2_000;
+/** A check or a deployment can start from elsewhere, such as another tab. */
+const IDLE_POLL_MS = 6_000;
+const APPROVAL = "Looks good. Build the approved plan.";
+
+interface Snapshot {
+  name: string;
+  status: ProjectStatus;
+  items: TimelineItem[];
+  verification: Verification | null;
+  criteria: Criterion[];
+}
+
+export interface ProjectState {
+  snapshot: Snapshot | null;
+  missing: boolean;
+  error: string | null;
+  /** A request is on its way; nothing else can be sent. */
+  busy: boolean;
+  /** Text the user just sent that the timeline does not show yet. */
+  pending: string | null;
+  building: boolean;
+  checking: boolean;
+  deploying: boolean;
+  /** The next message still shapes the plan. */
+  planning: boolean;
+  planReady: boolean;
+  canResume: boolean;
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+  send: (text: string) => Promise<boolean>;
+  approve: () => Promise<boolean>;
+  resume: () => Promise<boolean>;
+  stop: () => Promise<boolean>;
+  check: () => Promise<boolean>;
+  refresh: () => Promise<void>;
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw Object.assign(new Error("Request failed"), { status: response.status });
+  return (await response.json()) as T;
+}
+
+export function useProject(projectId: string): ProjectState {
+  const base = `/api/projects/${projectId}`;
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("plan");
+  const loading = useRef(false);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      const [project, status, timeline, checks] = await Promise.all([
+        readJson<{ project: { name: string } }>(base),
+        readJson<ProjectStatus>(`${base}/status`),
+        readJson<{ items: TimelineItem[] }>(`${base}/timeline`),
+        readJson<{ verification: Verification | null; criteria: Criterion[] }>(
+          `${base}/verifications`,
+        ),
+      ]);
+      setSnapshot({
+        name: project.project.name,
+        status,
+        items: timeline.items,
+        verification: checks.verification,
+        criteria: checks.criteria,
+      });
+      openTab({ id: projectId, name: project.project.name });
+    } catch (cause) {
+      if ((cause as { status?: number }).status === 404) {
+        setMissing(true);
+        closeTab(projectId);
+      } else {
+        setError("Doable is not answering. Is the app still running?");
+      }
+    } finally {
+      loading.current = false;
+    }
+  }, [base, projectId]);
+
+  const post = useCallback(
+    async <T,>(path: string, body?: unknown): Promise<T | null> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const response = await fetch(`${base}/${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const data = (await response.json()) as T & { error?: string };
+        if (!response.ok) throw new Error(data.error ?? "That did not work");
+        return data;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "That did not work");
+        return null;
+      } finally {
+        await refresh();
+        setPending(null);
+        setBusy(false);
+      }
+    },
+    [base, refresh],
+  );
+
+  const approve = useCallback(async (): Promise<boolean> => {
+    setPending(APPROVAL);
+    return (await post("chat", { prompt: APPROVAL })) !== null;
+  }, [post]);
+
+  const plan = useCallback(
+    async (text: string, chosen: Mode): Promise<boolean> => {
+      setPending(text);
+      const reply = await post<{ discoveryComplete: boolean }>("discovery", {
+        prompt: text,
+      });
+      if (reply?.discoveryComplete && chosen === "build") return approve();
+      return reply !== null;
+    },
+    [approve, post],
+  );
+
+  const status = snapshot?.status.status;
+  const items = snapshot?.items;
+  const openPlan = items?.some((item) => item.kind === "plan" && !item.decided) ?? false;
+  const planning = status === "DISCOVERY" || (status === "PENDING" && openPlan);
+  const building = status === "IN_PROGRESS";
+  const checking = snapshot?.verification?.status === "RUNNING";
+  const deploying =
+    items?.some((item) => item.kind === "deploy" && item.status === "RUNNING") ?? false;
+  const active = building || checking || deploying || busy;
+
+  useEffect(() => {
+    // Deferred so that the effect itself never sets state.
+    const first = setTimeout(() => {
+      void refresh();
+      const handoff = takeFirstPrompt(projectId);
+      if (handoff) {
+        setMode(handoff.mode);
+        void plan(handoff.prompt, handoff.mode);
+      }
+    }, 0);
+    return () => clearTimeout(first);
+  }, [plan, projectId, refresh]);
+
+  useEffect(() => {
+    if (missing) return;
+    const timer = setInterval(
+      () => void refresh(),
+      active ? ACTIVE_POLL_MS : IDLE_POLL_MS,
+    );
+    return () => clearInterval(timer);
+  }, [active, missing, refresh]);
+
+  const shownPending = useMemo(() => {
+    const last = items?.findLast((item) => item.kind === "message" && item.role === "user");
+    return pending && !(last?.kind === "message" && last.text === pending) ? pending : null;
+  }, [items, pending]);
+
+  return {
+    snapshot,
+    missing,
+    error,
+    busy,
+    pending: shownPending,
+    building,
+    checking,
+    deploying,
+    planning,
+    planReady: status === "PENDING" && openPlan,
+    canResume: status === "FAILED" || status === "INCOMPLETE",
+    mode,
+    setMode,
+    send: async (text) => {
+      if (planning) return plan(text, mode);
+      setPending(text);
+      return (await post("chat", { prompt: text })) !== null;
+    },
+    approve,
+    resume: async () => (await post("retry")) !== null,
+    stop: async () => (await post("cancel")) !== null,
+    check: async () => (await post("verifications")) !== null,
+    refresh,
+  };
+}

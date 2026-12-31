@@ -1,0 +1,205 @@
+/** Pure assembly of the workspace timeline. No database, no clock. */
+
+export interface TimelineStep {
+  id: string;
+  /** A verb for the user: "Edited", "Ran check". */
+  label: string;
+  subject: string | null;
+  status: "running" | "done" | "failed";
+  /** Output of a check. Never file content. */
+  detail: string | null;
+}
+
+export type TimelineItem = { id: string; at: string } & (
+  | { kind: "message"; role: "user" | "assistant"; text: string }
+  | { kind: "plan"; summary: string; features: string[]; decided: boolean }
+  | {
+      kind: "agent";
+      agent: string;
+      status: string;
+      note: string | null;
+      failureReason: string | null;
+      steps: TimelineStep[];
+    }
+  | {
+      kind: "check";
+      status: string;
+      attempt: number;
+      steps: { name: string; status: string }[];
+      screenshotUrl: string | null;
+    }
+  | {
+      kind: "deploy";
+      status: string;
+      url: string | null;
+      failureReason: string | null;
+      isRestore: boolean;
+      stages: { name: string; status: string }[];
+    }
+);
+
+export interface TimelineRecords {
+  messages: {
+    id: string;
+    role: string;
+    content: string;
+    phase: string;
+    createdAt: Date;
+  }[];
+  plan: { id: string; content: unknown; createdAt: Date } | null;
+  nodes: {
+    id: string;
+    type: string;
+    status: string;
+    failureReason: string | null;
+    createdAt: Date;
+    startedAt: Date | null;
+    toolCalls: {
+      id: string;
+      tool: string;
+      subject: string | null;
+      status: string;
+      result: string | null;
+    }[];
+  }[];
+  reports: {
+    id: string;
+    status: string;
+    attempt: number;
+    steps: unknown;
+    evidence: unknown;
+    createdAt: Date;
+  }[];
+  deployments: {
+    id: string;
+    status: string;
+    url: string | null;
+    failureReason: string | null;
+    isRestore: boolean;
+    stages: { name: string; status: string }[];
+    createdAt: Date;
+  }[];
+}
+
+const LABELS: Record<string, string> = {
+  create_file: "Created",
+  edit_file: "Edited",
+  read_file: "Viewed",
+  delete_file: "Deleted",
+  run_check: "Ran check",
+  browser_open: "Opened",
+  browser_act: "Used the app",
+  record_result: "Recorded",
+};
+
+const STEP_STATUS: Record<string, TimelineStep["status"]> = {
+  STARTED: "running",
+  SUCCEEDED: "done",
+};
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+/** The screenshot a check took, from its stored evidence. */
+export function evidenceScreenshot(evidence: unknown): string | null {
+  return text(record(record(evidence).browser).screenshotUrl);
+}
+
+function agentItem(node: TimelineRecords["nodes"][number]): TimelineItem {
+  const closing = node.toolCalls.find(
+    (call) => call.tool === "mark_complete" && call.status === "SUCCEEDED",
+  );
+  return {
+    kind: "agent",
+    id: node.id,
+    at: (node.startedAt ?? node.createdAt).toISOString(),
+    agent: node.type,
+    status: node.status,
+    note: closing?.subject ?? null,
+    failureReason: node.failureReason,
+    steps: node.toolCalls
+      .filter((call) => call.tool !== "mark_complete")
+      .map((call) => ({
+        id: call.id,
+        label: LABELS[call.tool] ?? call.tool.replaceAll("_", " "),
+        subject: call.subject,
+        status: STEP_STATUS[call.status] ?? "failed",
+        detail: call.tool === "run_check" ? call.result : null,
+      })),
+  };
+}
+
+function checkItem(report: TimelineRecords["reports"][number]): TimelineItem {
+  const steps = Array.isArray(report.steps) ? report.steps.map(record) : [];
+  return {
+    kind: "check",
+    id: report.id,
+    at: report.createdAt.toISOString(),
+    status: report.status,
+    attempt: report.attempt,
+    steps: steps.map((step) => ({
+      name: text(step.name) ?? "step",
+      status: text(step.status) ?? "unknown",
+    })),
+    screenshotUrl: evidenceScreenshot(report.evidence),
+  };
+}
+
+/**
+ * Oldest first. A node that has not started has done nothing worth showing,
+ * so it is left out until it does.
+ */
+export function buildTimeline(records: TimelineRecords): TimelineItem[] {
+  const items: TimelineItem[] = records.messages
+    .filter((message) => message.role === "USER" || message.role === "ASSISTANT")
+    .map((message) => ({
+      kind: "message" as const,
+      id: message.id,
+      at: message.createdAt.toISOString(),
+      role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
+      text: message.content,
+    }));
+
+  if (records.plan) {
+    const content = record(records.plan.content);
+    items.push({
+      kind: "plan",
+      id: records.plan.id,
+      at: records.plan.createdAt.toISOString(),
+      summary: text(record(content.projectIntent).summary) ?? "",
+      features: strings(content.coreFeatures),
+      decided: records.nodes.length > 0,
+    });
+  }
+
+  items.push(
+    ...records.nodes.filter((node) => node.status !== "CREATED").map(agentItem),
+    ...records.reports.map(checkItem),
+    ...records.deployments.map((item) => ({
+      kind: "deploy" as const,
+      id: item.id,
+      at: item.createdAt.toISOString(),
+      status: item.status,
+      url: item.url,
+      failureReason: item.failureReason,
+      isRestore: item.isRestore,
+      stages: item.stages,
+    })),
+  );
+
+  // Ties keep the order above: a message comes before what it caused.
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}

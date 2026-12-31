@@ -72,7 +72,7 @@ export async function saveEvidenceScreenshot(
   };
 }
 
-async function findChrome(): Promise<string | null> {
+export async function findBrowser(): Promise<string | null> {
   const candidates = [
     process.env.DOABLE_BROWSER_PATH,
     "/usr/bin/google-chrome",
@@ -175,7 +175,7 @@ export async function openPreviewBrowser(
   previewUrl: string,
   options: { stayOnPreview?: boolean } = {},
 ): Promise<PreviewBrowser> {
-  const executablePath = await findChrome();
+  const executablePath = await findBrowser();
   if (!executablePath) throw new Error("No system Chrome/Chromium found");
   const { chromium } = await import("playwright-core");
   const args = ["--disable-dev-shm-usage"];
@@ -297,7 +297,7 @@ async function probeOnce(input: BrowserProbeInput): Promise<BrowserEvidence> {
   const started = Date.now();
   const empty = emptyEvidence();
 
-  if (!(await findChrome())) {
+  if (!(await findBrowser())) {
     return {
       ...empty,
       reason: "No system Chrome/Chromium found for the visual probe",

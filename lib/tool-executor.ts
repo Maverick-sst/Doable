@@ -71,6 +71,28 @@ function parseArgs<T extends z.ZodTypeAny>(
 }
 
 const MAX_STORED_RESULT_CHARS = 4000;
+const MAX_SUBJECT_CHARS = 600;
+
+/**
+ * What a call is about, in words the user can be shown. Never file content:
+ * only fields that name something, or a summary written for the user.
+ */
+export function toolCallSubject(toolName: string, args: ToolArgs): string | null {
+  const text = (key: string): string =>
+    typeof args[key] === "string" ? (args[key] as string).trim() : "";
+  const subject = {
+    create_file: text("path"),
+    edit_file: text("path"),
+    read_file: text("path"),
+    delete_file: text("path"),
+    run_check: text("check"),
+    browser_open: text("path"),
+    browser_act: [text("action"), text("value")].filter(Boolean).join(" "),
+    record_result: [text("criterion"), text("outcome")].filter(Boolean).join(" "),
+    mark_complete: text("summary"),
+  }[toolName];
+  return subject ? subject.slice(0, MAX_SUBJECT_CHARS) : null;
+}
 
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -196,6 +218,7 @@ export async function executeToolWithAudit(
           nodeId,
           idempotencyKey,
           tool: toolName,
+          subject: toolCallSubject(toolName, args),
           argumentsHash: createHash("sha256")
             .update(stableStringify(args))
             .digest("hex"),

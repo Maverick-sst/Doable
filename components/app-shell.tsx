@@ -1,320 +1,158 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark } from "./brand";
+import { CloseIcon, GearIcon, HomeIcon, PlusIcon } from "./icons";
+import { closeTab, useOpenTabs } from "./open-tabs";
 import { cn } from "./ui";
 
-type ProjectSummary = {
-  id: string;
-  name: string;
-  status: string;
+const POLL_MS = 5_000;
+
+const DOTS: Record<string, string> = {
+  DISCOVERY: "bg-warning",
+  PENDING: "bg-warning",
+  IN_PROGRESS: "bg-brand animate-pulse",
+  IDLE: "bg-brand",
+  INCOMPLETE: "bg-danger",
+  FAILED: "bg-danger",
 };
 
-function FolderIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M3.75 7.25A2.25 2.25 0 0 1 6 5h3.1c.5 0 .98.2 1.33.55l1.05 1.05c.35.35.83.55 1.33.55H18A2.25 2.25 0 0 1 20.25 9.4v7.35A2.25 2.25 0 0 1 18 19H6a2.25 2.25 0 0 1-2.25-2.25z" />
-    </svg>
-  );
-}
-
-function SettingsIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M12 15.25A3.25 3.25 0 1 0 12 8.75a3.25 3.25 0 0 0 0 6.5Z" />
-      <path d="M19.4 13.2a7.8 7.8 0 0 0 0-2.4l1.4-1.1-1.9-3.3-1.7.7a7.9 7.9 0 0 0-2.1-1.2L14.8 4h-3.9l-.3 1.9a7.9 7.9 0 0 0-2.1 1.2L6.8 6.4 4.9 9.7l1.4 1.1a7.8 7.8 0 0 0 0 2.4l-1.4 1.1 1.9 3.3 1.7-.7a7.9 7.9 0 0 0 2.1 1.2l.3 1.9h3.9l.3-1.9a7.9 7.9 0 0 0 2.1-1.2l1.7.7 1.9-3.3z" />
-    </svg>
-  );
-}
-
-function PlusIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
-function statusDot(status: string): string {
-  if (["COMPLETED", "PASSED", "IDLE"].includes(status)) return "bg-success";
-  if (["FAILED", "CANCELLED", "TIMED_OUT", "BLOCKED"].includes(status))
-    return "bg-danger";
-  if (["RUNNING", "IN_PROGRESS", "BUILDING"].includes(status)) return "bg-brand";
-  if (["PENDING", "DISCOVERY", "QUEUED", "PAUSED"].includes(status))
-    return "bg-warning";
-  return "bg-faint";
-}
-
-function NavLink({
-  href,
-  label,
-  active,
-  icon,
-}: {
-  href: string;
-  label: string;
-  active: boolean;
-  icon: ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] transition-colors",
-        active
-          ? "bg-active font-medium text-ink"
-          : "text-muted hover:bg-hover hover:text-ink",
-      )}
-    >
-      <span className={cn("shrink-0", active ? "text-ink" : "text-faint")}>
-        {icon}
-      </span>
-      <span className="truncate">{label}</span>
-    </Link>
-  );
-}
-
-export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-
+/** Status of every project, for the dots on the tabs. */
+function useProjectStatuses(enabled: boolean): Record<string, string> {
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
-    fetch("/api/projects", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) return { projects: [] as ProjectSummary[] };
-        return (await response.json()) as { projects?: ProjectSummary[] };
-      })
-      .then((data) => {
-        if (!cancelled) setProjects((data.projects ?? []).slice(0, 6));
-      })
-      .catch(() => {
-        if (!cancelled) setProjects([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    async function load(): Promise<void> {
+      try {
+        const response = await fetch("/api/projects", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          projects: { id: string; status: string }[];
+        };
+        if (!cancelled) {
+          setStatuses(Object.fromEntries(data.projects.map((p) => [p.id, p.status])));
+        }
+      } catch {
+        // The dots keep their last colour until the next poll.
+      }
+    }
+    void load();
+    const timer = setInterval(() => void load(), POLL_MS);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [pathname]);
+  }, [enabled]);
+  return statuses;
+}
 
-  const projectsActive =
-    pathname === "/dashboard" || pathname.startsWith("/projects");
-  const settingsActive = pathname === "/settings";
-  const crumb = settingsActive
-    ? "Settings"
-    : projectsActive
-      ? pathname.startsWith("/projects")
-        ? "Project"
-        : "Projects"
-      : "Workspace";
+const TAB = "flex h-10 items-center gap-2 rounded-t-xl px-3.5 text-[13px] font-medium";
+
+/**
+ * The window around every page: tabs on top, one page below. `padded` is for
+ * pages that scroll as a document.
+ */
+export function AppShell({
+  children,
+  padded = false,
+}: {
+  children: ReactNode;
+  padded?: boolean;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const tabs = useOpenTabs();
+  const statuses = useProjectStatuses(tabs.length > 0);
 
   return (
-    <div className="min-h-screen bg-rail text-ink lg:flex">
-      <aside className="hidden w-[258px] shrink-0 flex-col px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen">
-        <div className="flex items-center justify-between px-1.5 pb-4">
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
-            <BrandMark />
-            <span className="text-[13px] font-semibold tracking-[-0.01em]">
-              Doable
-            </span>
-            <span className="rounded-full border border-line bg-canvas/70 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.08em] text-faint">
-              local
-            </span>
-          </Link>
-        </div>
-
-        <Link
-          href="/dashboard#new-project"
-          className="mb-4 flex h-9 items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-[13px] font-medium text-ink shadow-sm transition-colors hover:bg-hover"
-        >
-          <PlusIcon className="size-3.5 text-muted" />
-          New project
+    <div className="flex h-dvh flex-col bg-rail text-ink">
+      <header className="flex h-14 shrink-0 items-end gap-1 border-b border-line bg-raised px-3">
+        <Link href="/" aria-label="Doable home" className="mr-2 self-center">
+          <BrandMark />
         </Link>
-
-        <nav className="space-y-0.5">
-          <p className="px-2 pb-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-faint">
-            Workspace
-          </p>
-          <NavLink
-            href="/dashboard"
-            label="Projects"
-            active={projectsActive}
-            icon={<FolderIcon className="size-4" />}
-          />
-          <NavLink
-            href="/settings"
-            label="Settings"
-            active={settingsActive}
-            icon={<SettingsIcon className="size-4" />}
-          />
-        </nav>
-
-        <div className="mt-5 min-h-0">
-          <div className="flex items-center justify-between px-2 pb-1.5">
-            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-faint">
-              Recent
-            </p>
-            <span className="text-[10px] tabular-nums text-faint">
-              {projects.length}
-            </span>
-          </div>
-          <div className="space-y-0.5">
-            {loading ? (
-              [0, 1, 2].map((item) => (
-                <div key={item} className="flex h-8 items-center gap-2 px-2">
-                  <span className="size-1.5 rounded-full bg-line-strong" />
-                  <span className="h-2.5 w-2/3 animate-pulse rounded bg-line" />
-                </div>
-              ))
-            ) : projects.length === 0 ? (
-              <p className="px-2 py-2 text-[11px] leading-4 text-faint">
-                Projects you create will appear here.
-              </p>
-            ) : (
-              projects.map((project) => {
-                const active = pathname === `/projects/${project.id}`;
-                return (
-                  <Link
-                    key={project.id}
-                    href={`/projects/${project.id}`}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] transition-colors",
-                      active
-                        ? "bg-active text-ink"
-                        : "text-muted hover:bg-hover hover:text-ink",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "size-1.5 shrink-0 rounded-full",
-                        statusDot(project.status),
-                      )}
-                    />
-                    <span className="truncate">{project.name}</span>
-                  </Link>
-                );
-              })
+        <nav aria-label="Open projects" className="flex min-w-0 flex-1 items-end gap-1">
+          <Link
+            href="/"
+            aria-current={pathname === "/" ? "page" : undefined}
+            className={cn(
+              TAB,
+              "shrink-0",
+              pathname === "/" ? "bg-rail text-ink" : "text-muted hover:text-ink",
             )}
-          </div>
-        </div>
-
-        <div className="mt-auto space-y-3 pt-5">
-          <div className="rounded-xl border border-line bg-canvas/60 p-3">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-ink">
-              <span className="size-1.5 rounded-full bg-success shadow-[0_0_0_3px_var(--success-soft)]" />
-              Local runtime
-            </div>
-            <p className="mt-1.5 text-[10.5px] leading-4 text-faint">
-              Private by default. Remote models only when you choose them.
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5 px-1">
-            <span className="grid size-7 place-items-center rounded-full border border-line bg-canvas text-[10px] font-semibold text-muted">
-              DM
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[11.5px] font-medium text-ink">
-                Local workspace
-              </p>
-              <p className="truncate text-[10px] text-faint">Owner</p>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <div className="min-w-0 flex-1 lg:p-2 lg:pl-0">
-        <div className="flex min-h-screen flex-col border-line bg-canvas lg:h-[calc(100vh-1rem)] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-[var(--shadow-card)]">
-          <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas/90 px-3 backdrop-blur lg:static lg:px-5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Link
-                href="/dashboard"
-                className="flex items-center gap-2 lg:hidden"
+          >
+            <HomeIcon />
+            <span className="hidden sm:inline">Home</span>
+          </Link>
+          {tabs.map((tab) => {
+            const active = pathname === `/projects/${tab.id}`;
+            return (
+              <div
+                key={tab.id}
+                className={cn(
+                  TAB,
+                  "group min-w-0 max-w-52 pr-2",
+                  active ? "bg-rail text-ink" : "text-muted hover:text-ink",
+                  !active && "hidden sm:flex",
+                )}
               >
-                <BrandMark className="size-6 rounded-lg" />
-                <span className="text-[13px] font-semibold">Doable</span>
-              </Link>
-              <div className="hidden min-w-0 items-center gap-1.5 text-[11.5px] lg:flex">
-                <span className="text-faint">Workspace</span>
-                <span className="text-line-strong">/</span>
-                <span className="truncate font-medium text-muted">{crumb}</span>
+                <Link
+                  href={`/projects/${tab.id}`}
+                  aria-current={active ? "page" : undefined}
+                  title={tab.name}
+                  className="flex min-w-0 items-center gap-2"
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      DOTS[statuses[tab.id]] ?? "bg-faint",
+                    )}
+                  />
+                  <span className="truncate">{tab.name}</span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={`Close ${tab.name}`}
+                  onClick={() => {
+                    closeTab(tab.id);
+                    if (active) router.push("/");
+                  }}
+                  className="grid size-5 shrink-0 place-items-center rounded-md text-faint hover:bg-active hover:text-ink"
+                >
+                  <CloseIcon className="size-3" />
+                </button>
               </div>
-              <nav className="flex items-center gap-1 lg:hidden">
-                <Link
-                  href="/dashboard"
-                  className={cn(
-                    "rounded-lg px-2 py-1 text-[11px] font-medium",
-                    projectsActive ? "bg-active text-ink" : "text-muted",
-                  )}
-                >
-                  Projects
-                </Link>
-                <Link
-                  href="/settings"
-                  className={cn(
-                    "rounded-lg px-2 py-1 text-[11px] font-medium",
-                    settingsActive ? "bg-active text-ink" : "text-muted",
-                  )}
-                >
-                  Settings
-                </Link>
-              </nav>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-full border border-line px-2 py-1 text-[10px] font-medium text-muted sm:inline-flex">
-                <span className="size-1.5 rounded-full bg-success" />
-                Local
-              </span>
-              <Link
-                href="/settings"
-                aria-label="Open settings"
-                className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink"
-              >
-                <SettingsIcon className="size-4" />
-              </Link>
-            </div>
-          </header>
-
-          <main className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-              {children}
-            </div>
-          </main>
-        </div>
-      </div>
+            );
+          })}
+          <Link
+            href="/"
+            aria-label="New project"
+            className="mb-1 grid size-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-hover hover:text-ink"
+          >
+            <PlusIcon />
+          </Link>
+        </nav>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          aria-current={pathname === "/settings" ? "page" : undefined}
+          className={cn(
+            "grid size-9 shrink-0 place-items-center self-center rounded-full hover:bg-hover hover:text-ink",
+            pathname === "/settings" ? "bg-active text-ink" : "text-muted",
+          )}
+        >
+          <GearIcon className="size-[18px]" />
+        </Link>
+      </header>
+      <main className={cn("min-h-0 flex-1", padded && "overflow-y-auto")}>
+        {padded ? (
+          <div className="mx-auto w-full max-w-[1100px] px-5 py-10">{children}</div>
+        ) : (
+          children
+        )}
+      </main>
     </div>
   );
 }

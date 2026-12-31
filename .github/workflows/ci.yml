@@ -92,6 +92,7 @@ jobs:
             run: |
               bun run build
               scripts/run-drill.sh verify-app WITH_APP=1
+              scripts/run-drill.sh verify-ui WITH_APP=1
     name: drill (${{ matrix.name }})
     services:
       postgres:

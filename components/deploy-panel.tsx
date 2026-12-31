@@ -120,7 +120,7 @@ export function DeployPanel({
   const isCurrent = live?.snapshotHash === candidate.snapshotHash;
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="min-w-0 space-y-5">
       <div className="min-w-0 space-y-5">
         <Card>
           <CardHeader

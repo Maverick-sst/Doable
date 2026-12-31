@@ -13,9 +13,11 @@ export function cn(
   return classes.filter(Boolean).join(" ");
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "go" | "primary" | "secondary" | "ghost" | "danger";
 
 const variants: Record<Variant, string> = {
+  /** The one step the page is waiting for. */
+  go: "bg-send text-send-ink hover:brightness-105 active:brightness-95",
   primary:
     "bg-accent text-accent-foreground shadow-sm hover:brightness-110 active:brightness-95",
   secondary:
@@ -121,7 +123,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium tracking-[0.02em]",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-medium tracking-[0.02em]",
         tones[tone],
       )}
     >
