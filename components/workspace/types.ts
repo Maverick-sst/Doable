@@ -6,7 +6,6 @@ export interface VerificationStep {
   name: string;
   status: string;
   durationMs: number;
-  output: string;
 }
 
 export interface Verification {
@@ -16,7 +15,6 @@ export interface Verification {
   snapshotHash: string | null;
   previewUrl: string | null;
   steps: VerificationStep[] | null;
-  evidence: unknown;
   attempt: number;
   createdAt: string;
   updatedAt: string;

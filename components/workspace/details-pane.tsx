@@ -80,19 +80,53 @@ function Documents({ projectId, version }: { projectId: string; version: string 
   );
 }
 
+/** By step name; null while loading. Long, so it is read only while it is on screen. */
+function useStepOutput(
+  projectId: string,
+  report: Verification | null,
+): Record<string, string> | null {
+  const [output, setOutput] = useState<Record<string, string> | null>(null);
+  const id = report?.id;
+  const updatedAt = report?.updatedAt;
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    fetch(`/api/projects/${projectId}/verifications/${id}`, { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Request failed");
+        return response.json();
+      })
+      .then((data: { verification: { steps: { name: string; output: string }[] | null } }) => {
+        if (cancelled) return;
+        const steps = data.verification.steps ?? [];
+        setOutput(Object.fromEntries(steps.map((step) => [step.name, step.output || "No output."])));
+      })
+      .catch(() => {
+        if (!cancelled) setOutput({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, id, updatedAt]);
+  return output;
+}
+
 function Checks({
+  projectId,
   verification,
   criteria,
   status,
   disabled,
   onCheck,
 }: {
+  projectId: string;
   verification: Verification | null;
   criteria: Criterion[];
   status: ProjectStatus;
   disabled: boolean;
   onCheck: () => void;
 }) {
+  const output = useStepOutput(projectId, verification);
   const execution = status.build?.execution;
   const ids = [
     ["Run", execution?.id],
@@ -124,7 +158,9 @@ function Checks({
                 <Badge tone={statusTone(step.status.toUpperCase())}>{step.status}</Badge>
               </summary>
               <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-code p-3 text-[11px] leading-5 text-code-foreground">
-                {step.output || "No output."}
+                {output
+                  ? (output[step.name] ?? "The output could not be loaded.")
+                  : "Loading…"}
               </pre>
             </details>
           ))}
@@ -204,6 +240,7 @@ export function DetailsPane({
         {tab === "documents" ? <Documents projectId={projectId} version={version} /> : null}
         {tab === "checks" ? (
           <Checks
+            projectId={projectId}
             verification={verification}
             criteria={criteria}
             status={status}

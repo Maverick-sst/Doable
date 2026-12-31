@@ -55,6 +55,7 @@ async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void
   const card = page.getByRole("region", { name: "Deployment" });
   await card.getByText("Live", { exact: true }).waitFor();
   await shoot("live");
+  await readOnDemand(page);
 }
 
 /** What "/" offers, by keyboard only, and that a choice really applies. */
@@ -97,6 +98,19 @@ async function compareModels(page: Page, shoot: Shoot): Promise<void> {
   // Both were changed and checked again, so both have a picture of their app.
   await page.getByRole("img", { name: /^The app built by/ }).nth(1).waitFor();
   await shoot("compare");
+}
+
+/** An agent's steps and what a check printed are only read once they are opened. */
+async function readOnDemand(page: Page): Promise<void> {
+  const more = page.getByRole("button", { name: /^Show \d+ steps?$/ }).last();
+  const count = Number((await more.innerText()).match(/\d+/)?.[0]);
+  await more.click();
+  const agent = page.getByRole("button", { name: "Hide steps" }).locator("xpath=..");
+  await agent.locator("ol > li").nth(count - 1).waitFor();
+  await page.getByRole("tab", { name: "Checks" }).click();
+  const build = page.locator("details", { has: page.locator("summary", { hasText: "build" }) });
+  await build.locator("summary").click();
+  await build.locator("pre", { hasText: "node --check" }).waitFor();
 }
 
 /** Holds the build, says something, and sees that an agent read it. */

@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import type { Command } from "@/components/commands/match";
 import { Composer } from "@/components/composer";
@@ -20,14 +21,36 @@ import {
   StackIcon,
 } from "@/components/icons";
 import { Button, EmptyState, Spinner, cn } from "@/components/ui";
-import { CodePane } from "./code-pane";
-import { DetailsPane, type DetailsTab } from "./details-pane";
+import type { DetailsTab } from "./details-pane";
 import { GitHubMenu } from "./github-menu";
-import { HoodPane } from "./hood/hood-pane";
 import { PreviewPane, previewUrl, type PreviewSource } from "./preview-pane";
 import { Timeline } from "./timeline";
 import { AGENTS } from "./types";
 import { useProject, type ProjectState } from "./use-project";
+
+function PaneLoading() {
+  return (
+    <div className="p-4">
+      <Spinner label="Opening" />
+    </div>
+  );
+}
+
+// Loaded when first opened: the graph alone is as large as the rest of the page.
+const HoodPane = memo(
+  dynamic(() => import("./hood/hood-pane").then((module) => module.HoodPane), {
+    loading: PaneLoading,
+  }),
+);
+const CodePane = memo(
+  dynamic(() => import("./code-pane").then((module) => module.CodePane), {
+    loading: PaneLoading,
+  }),
+);
+const DetailsPane = dynamic(
+  () => import("./details-pane").then((module) => module.DetailsPane),
+  { loading: PaneLoading },
+);
 
 type View = "preview" | "code" | "hood" | "details";
 
@@ -105,6 +128,17 @@ export function Workspace({ projectId }: { projectId: string }) {
     if (following) chat.current?.scrollTo({ top: chat.current.scrollHeight });
   }, [following, items, project.pending, project.busy, view]);
 
+  const { approve } = project;
+  const approvePlan = useCallback(() => void approve(), [approve]);
+  const focusComposer = useCallback(() => {
+    composer.current?.querySelector("textarea")?.focus();
+  }, []);
+  const showDetails = useCallback((tab: DetailsTab) => {
+    setDetails(tab);
+    setView("details");
+  }, []);
+  const openDeploy = useCallback(() => showDetails("deploy"), [showDetails]);
+
   if (project.missing) {
     return (
       <AppShell padded>
@@ -134,17 +168,8 @@ export function Workspace({ projectId }: { projectId: string }) {
     setChatWidth(Math.max(MIN_CHAT, Math.min(width, total - MIN_PANE)));
   }
 
-  function focusComposer(): void {
-    composer.current?.querySelector("textarea")?.focus();
-  }
-
   function stop(): void {
     if (window.confirm("Stop the build?")) void project.stop();
-  }
-
-  function showDetails(tab: DetailsTab): void {
-    setDetails(tab);
-    setView("details");
   }
 
   async function branch(model: string | null, compare: boolean): Promise<void> {
@@ -157,7 +182,7 @@ export function Workspace({ projectId }: { projectId: string }) {
   const working = project.building || project.checking || project.deploying;
   // Agents write files as they go, so the file list follows their steps.
   const steps = items?.reduce(
-    (count, item) => count + (item.kind === "agent" ? item.steps.length + 1 : 1),
+    (count, item) => count + (item.kind === "agent" ? item.stepCount + 1 : 1),
     0,
   );
   const version = `${steps ?? 0}-${snapshot?.status.status ?? ""}`;
@@ -273,15 +298,16 @@ export function Workspace({ projectId }: { projectId: string }) {
           <div className="mx-auto max-w-[760px]">
             {snapshot ? (
               <Timeline
+                projectId={projectId}
                 items={snapshot.items}
                 pending={project.pending}
                 thinking={project.busy && project.planning}
                 criteria={snapshot.criteria}
                 planReady={project.planReady}
                 busy={project.busy}
-                onApprove={() => void project.approve()}
+                onApprove={approvePlan}
                 onRevise={focusComposer}
-                onOpenDeploy={() => showDetails("deploy")}
+                onOpenDeploy={openDeploy}
               />
             ) : (
               <Spinner label="Opening the project" />
@@ -483,7 +509,7 @@ export function Workspace({ projectId }: { projectId: string }) {
                 <Button
                   aria-label="Deploy"
                   className="h-8 px-3.5 text-[13px] max-sm:px-2.5"
-                  onClick={() => showDetails("deploy")}
+                  onClick={openDeploy}
                 >
                   <CloudIcon />
                   <span className="max-sm:hidden">Deploy</span>

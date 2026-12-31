@@ -30,11 +30,18 @@ export function isLocalMode(): boolean {
 }
 
 async function getLocalUser(): Promise<DbUser> {
+  const select = { id: true, clerkId: true, email: true, createdAt: true };
+  // Every request passes here, so write only when there is something to write.
+  const existing = await prisma.user.findUnique({
+    where: { clerkId: LOCAL_CLERK_ID },
+    select,
+  });
+  if (existing?.email === LOCAL_EMAIL) return existing;
   return prisma.user.upsert({
     where: { clerkId: LOCAL_CLERK_ID },
     update: { email: LOCAL_EMAIL },
     create: { clerkId: LOCAL_CLERK_ID, email: LOCAL_EMAIL },
-    select: { id: true, clerkId: true, email: true, createdAt: true },
+    select,
   });
 }
 
