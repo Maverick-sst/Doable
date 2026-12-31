@@ -3,6 +3,7 @@ import { NodeStatus, NodeType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AGENT_REGISTRY } from "@/src/cognition/agent-registry";
 import { executeNode } from "@/src/cognition/node-executor";
+import { clearTurns } from "@/src/runtime/turns";
 import { nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
 import {
   completeExecution,
@@ -538,6 +539,7 @@ export async function markHcrFailed(
     reason,
     code: "unknown",
   });
+  await clearTurns(nodeId);
 
   return {
     doableExecutionId: executionId,

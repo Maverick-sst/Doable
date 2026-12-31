@@ -140,7 +140,7 @@ async function main() {
   };
 
   const result = await buildContext(request, callerInputs);
-  const blob = (result.messages[1] as { content: string }).content;
+  const blob = (result.messages.at(-1) as { content: string }).content;
 
   assert(result.facts.intent?.content === "Build the context smoke app", "intent preserved");
   assert(

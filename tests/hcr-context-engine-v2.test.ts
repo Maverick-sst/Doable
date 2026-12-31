@@ -248,6 +248,36 @@ describe("Budgeting and compaction", () => {
   });
 });
 
+describe("Tool history compaction", () => {
+  const history = (turns: number) =>
+    Array.from({ length: turns }, (_, i) => [
+      {
+        role: "assistant" as const,
+        content: null,
+        tool_calls: [{ id: `c${i}`, function: { name: "x", arguments: "{}" } }],
+      },
+      { role: "tool" as const, content: "y".repeat(400), tool_call_id: `c${i}` },
+    ]).flat();
+  const start = (turns: number) => {
+    const { toolHistory, budget } = selectContext({
+      ...baseSelection(),
+      limitTokens: 2_000,
+      toolHistory: history(turns),
+    });
+    expect(budget.usedTokens <= 2_000).toBe(true);
+    expect(toolHistory[0].role).toBe("assistant");
+    expect(toolHistory.at(-1)?.tool_call_id).toBe(`c${turns - 1}`);
+    return JSON.stringify(toolHistory[0]);
+  };
+
+  test("the start moves in blocks, not on every turn", () => {
+    const starts = Array.from({ length: 30 }, (_, i) => start(i + 1));
+    const moves = starts.filter((value, i) => i > 0 && value !== starts[i - 1]);
+    expect(moves.length).toBeGreaterThan(1);
+    expect(moves.length).toBeLessThan(8);
+  });
+});
+
 describe("Assembler V2 sections", () => {
   function baseAssembly(): AssembleContextInput {
     return {
@@ -285,7 +315,7 @@ describe("Assembler V2 sections", () => {
     };
     input.notes = ["5 earlier message(s) omitted."];
 
-    const blob = (assembleContext(input)[1] as { content: string }).content;
+    const blob = (assembleContext(input).at(-1) as { content: string }).content;
     expect(blob.includes("=== CONVERSATION FACTS ===")).toBe(true);
     expect(blob.includes("Build a todo app")).toBe(true);
     expect(blob.includes("Pending approvals")).toBe(true);
@@ -302,7 +332,7 @@ describe("Assembler V2 sections", () => {
     });
     expect(withEmpty).toEqual(withoutFields);
     expect(
-      (withEmpty[1] as { content: string }).content.includes(
+      (withEmpty.at(-1) as { content: string }).content.includes(
         "CONVERSATION FACTS",
       ),
     ).toBe(false);
@@ -318,7 +348,7 @@ describe("Assembler V2 sections", () => {
       embeddingStatus: "EMBEDDING_SUCCESSFUL",
     }));
 
-    const blob = (assembleContext(input)[1] as { content: string }).content;
+    const blob = (assembleContext(input).at(-1) as { content: string }).content;
     expect(blob.includes("src/file-199.ts")).toBe(true);
     expect(blob.includes("and 5 more file(s)")).toBe(true);
     expect(blob.includes("src/file-200.ts")).toBe(false);

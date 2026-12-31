@@ -56,6 +56,13 @@ export type AgentTurnEvent =
       payload: { tool: string; iteration: number; reason: string };
     };
 
+/** Tool-loop progress carried across activity attempts. */
+export interface AgentTurnProgress {
+  iterations: number;
+  elapsedMs: number;
+  toolHistory: AgentToolHistoryEntry[];
+}
+
 export interface RunAgentTurnInput {
   /** Effective configuration; owns instructions, policy, and tool eligibility. */
   config: AgentConfig;
@@ -74,6 +81,17 @@ export interface RunAgentTurnInput {
   /** Schema validation for structured output; throws on invalid content. */
   validateOutput?: (content: string) => Record<string, unknown>;
   onEvent?: (event: AgentTurnEvent) => Promise<void>;
+  /** Progress to continue from. Calls without a stored result run first. */
+  resumeFrom?: AgentTurnProgress | null;
+  /**
+   * Called with the whole turn after the model replies and after each tool
+   * result, so a crash loses at most the call in flight.
+   */
+  saveTurn?: (turn: {
+    iteration: number;
+    entries: AgentToolHistoryEntry[];
+    elapsedMs: number;
+  }) => Promise<void>;
   now?: () => number;
 }
 

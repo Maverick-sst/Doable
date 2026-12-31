@@ -282,6 +282,7 @@ model Node {
   events        RuntimeEvent[]
   artifacts     Artifact[]
   toolCalls     ToolCall[]
+  turns         NodeTurn[]
   verifications VerificationReport[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -338,6 +339,18 @@ model ProjectMemory {
   summary      String
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+}
+
+/// Saved tool-loop progress. Rows are removed once the node settles.
+model NodeTurn {
+  nodeId    String
+  node      Node     @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  iteration Int
+  entries   Json
+  elapsedMs Int
+  updatedAt DateTime @updatedAt
+
+  @@id([nodeId, iteration])
 }
 
 model ToolCall {

@@ -103,7 +103,7 @@ describe("File sections (tool mode)", () => {
     withFiles.policy.includeFileTree = true;
     withFiles.files = [{ id: "1", path: "a.ts", embeddingStatus: "x" }];
     expect(
-      (assembleContext(withFiles)[1] as { content: string }).content.includes(
+      (assembleContext(withFiles).at(-1) as { content: string }).content.includes(
         "=== FILE TREE ===\na.ts",
       ),
     ).toBe(true);
@@ -112,7 +112,7 @@ describe("File sections (tool mode)", () => {
     empty.outputMode = "tool_calls";
     empty.policy.includeFileTree = true;
     expect(
-      (assembleContext(empty)[1] as { content: string }).content.includes(
+      (assembleContext(empty).at(-1) as { content: string }).content.includes(
         "No files yet!",
       ),
     ).toBe(true);
@@ -128,7 +128,7 @@ describe("File sections (tool mode)", () => {
       { path: "b.ts", snippet: "bbb" },
     ];
     expect(
-      (assembleContext(input)[1] as { content: string }).content.includes(
+      (assembleContext(input).at(-1) as { content: string }).content.includes(
         "[a.ts]\naaa\n---\n[b.ts]\nbbb",
       ),
     ).toBe(true);
@@ -140,7 +140,7 @@ describe("File sections (tool mode)", () => {
     input.policy.includeVectorSearch = true;
     input.promptEmbedding = [];
     expect(
-      (assembleContext(input)[1] as { content: string }).content.includes(
+      (assembleContext(input).at(-1) as { content: string }).content.includes(
         "RELEVANT FILES",
       ),
     ).toBe(false);
@@ -151,7 +151,7 @@ describe("File sections (tool mode)", () => {
     input.files = [{ id: "1", path: "a.ts", embeddingStatus: "x" }];
     input.relevantFiles = [{ path: "a.ts", snippet: "aaa" }];
     input.promptEmbedding = [0.1];
-    const blob = (assembleContext(input)[1] as { content: string }).content;
+    const blob = JSON.stringify(assembleContext(input));
     expect(blob.includes("FILE TREE")).toBe(false);
     expect(blob.includes("RELEVANT FILES")).toBe(false);
     expect(blob.includes("SCRATCHPAD")).toBe(false);
@@ -191,7 +191,7 @@ describe("Scratchpad budget (last-8)", () => {
       { length: 10 },
       (_, i) => `step-${i}`,
     );
-    const blob = (assembleContext(input)[1] as { content: string }).content;
+    const blob = (assembleContext(input).at(-1) as { content: string }).content;
     expect(blob.includes("step-0")).toBe(false);
     expect(blob.includes("step-1")).toBe(false);
     expect(blob.includes("step-9")).toBe(true);
@@ -200,10 +200,42 @@ describe("Scratchpad budget (last-8)", () => {
     const empty = baseInput();
     empty.outputMode = "tool_calls";
     expect(
-      (assembleContext(empty)[1] as { content: string }).content.includes(
+      (assembleContext(empty).at(-1) as { content: string }).content.includes(
         "No previous steps yet",
       ),
     ).toBe(true);
+  });
+});
+
+describe("Cacheable prefix", () => {
+  test("a later turn only appends before the live message", () => {
+    const turn = (id: string) => [
+      {
+        role: "assistant" as const,
+        content: null,
+        tool_calls: [
+          { id, type: "function", function: { name: "x", arguments: "{}" } },
+        ],
+      },
+      { role: "tool" as const, content: "ok", tool_call_id: id },
+    ];
+    const earlier = baseInput();
+    earlier.outputMode = "tool_calls";
+    earlier.policy.includeFileTree = true;
+    earlier.toolHistory = turn("c1");
+
+    const later = baseInput();
+    later.outputMode = "tool_calls";
+    later.policy.includeFileTree = true;
+    later.toolHistory = [...turn("c1"), ...turn("c2")];
+    later.files = [{ id: "1", path: "a.ts", embeddingStatus: "x" }];
+    later.currentContext.scratchpad = ["[2]: x() -> ok"];
+    later.notes = ["changed"];
+
+    const prefix = assembleContext(earlier).slice(0, -1);
+    expect(JSON.stringify(assembleContext(later).slice(0, prefix.length))).toBe(
+      JSON.stringify(prefix),
+    );
   });
 });
 
@@ -227,10 +259,9 @@ describe("Tool history mapping", () => {
       tool_calls: calls,
     });
     expect(messages[4]).toEqual({ role: "assistant", content: "" });
-    expect(messages[5]).toEqual({
-      role: "user",
-      content: "do the thing",
-    });
+    const live = messages[5] as { role: string; content: string };
+    expect(live.role).toBe("user");
+    expect(live.content.endsWith("do the thing")).toBe(true);
     const toolMsg = messages.find(
       (m) => (m as { tool_call_id?: string }).tool_call_id === "c1",
     ) as { content: string };
@@ -390,7 +421,7 @@ describe("Context Engine entry point (runtime contract)", () => {
         outputMode: "tool_calls",
       },
     );
-    const blob = (result.messages[1] as { content: string }).content;
+    const blob = JSON.stringify(result.messages);
     expect(blob.includes("live task")).toBe(true);
     expect(blob.includes("s1")).toBe(true);
     expect(
@@ -433,7 +464,7 @@ describe("Context Engine entry point (runtime contract)", () => {
       },
     );
     expect(
-      (result.messages[1] as { content: string }).content.includes(
+      (result.messages.at(-1) as { content: string }).content.includes(
         "fallback prompt",
       ),
     ).toBe(true);

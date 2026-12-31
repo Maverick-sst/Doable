@@ -31,6 +31,7 @@ import {
 } from "@/src/providers";
 import type { RouteRequirements, ToolDefinition } from "@/src/providers";
 import { assertModelTokenBudget } from "@/src/runtime/model-budget";
+import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
 import {
@@ -555,10 +556,28 @@ export async function executeNode(
       nodeType: nodeConfig.nodeType,
     });
 
+    const resumeFrom = await loadTurnProgress(nodeId);
+    if (resumeFrom) {
+      await prisma.runtimeEvent.create({
+        data: {
+          executionId,
+          nodeId,
+          type: "node.turns_restored",
+          payload: {
+            nodeType: nodeConfig.nodeType,
+            iterations: resumeFrom.iterations,
+            attempt: input.attempt ?? 1,
+          },
+        },
+      });
+    }
+
     const outcome = await runAgentTurn({
       config: effectiveConfig,
       mode: "tool_calls",
       messages: [],
+      resumeFrom,
+      saveTurn: (turn) => saveTurn(nodeId, turn),
       tools: availableTools,
       maxIterations,
       wallClockMs: budget.wallClockMs,
@@ -624,6 +643,7 @@ export async function executeNode(
     });
 
     if (outcome.status === "incomplete") {
+      await clearTurns(nodeId);
       // Work was produced but the budget bound it. That is neither success
       // nor failure: report it honestly and keep the work.
       await markNodeIncomplete(
@@ -660,6 +680,7 @@ export async function executeNode(
     }
 
     await markNodeCompleted(executionId, nodeId, nodeConfig.nodeType, null);
+    await clearTurns(nodeId);
   }
 
   return {

@@ -201,7 +201,9 @@ function failureLimit(): number {
 
 function chatResponse(messages: Message[]) {
   const kind = nodeKind(messages);
-  const hasToolResult = messages.some((message) => message.role === "tool");
+  const toolResults = messages.filter((message) => message.role === "tool").length;
+  // Extra files an engineer writes before finishing, for the crash drill.
+  const extraTurns = Number(process.env.MOCK_EXTRA_TURNS ?? 0);
 
   const count = failureCounts.get(kind) ?? 0;
   const shouldFail =
@@ -263,7 +265,25 @@ function chatResponse(messages: Message[]) {
   }
 
   if (kind === "SCAFFOLD" || kind === "FRONTEND" || kind === "BACKEND") {
-    if (hasToolResult) {
+    if (toolResults > 0 && toolResults <= extraTurns && kind !== "SCAFFOLD") {
+      return {
+        message: {
+          content: "",
+          tool_calls: [
+            {
+              function: {
+                name: "create_file",
+                arguments: JSON.stringify({
+                  path: `src/${kind.toLowerCase()}-${toolResults}.ts`,
+                  content: `export const step = ${toolResults};\n`,
+                }),
+              },
+            },
+          ],
+        },
+      };
+    }
+    if (toolResults > 0) {
       return {
         message: {
           content: "",
@@ -334,7 +354,8 @@ const server = createServer((request, response) => {
       try {
         const parsed = JSON.parse(body) as { messages?: Message[] };
         const result = chatResponse(parsed.messages ?? []);
-        response.end(JSON.stringify(result));
+        const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0);
+        setTimeout(() => response.end(JSON.stringify(result)), delayMs);
       } catch {
         response.writeHead(500).end(JSON.stringify({ error: "bad request" }));
       }

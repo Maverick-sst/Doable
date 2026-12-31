@@ -74,9 +74,10 @@ ${notes.map((note) => `- ${note}`).join("\n")}
 
 /**
  * Pure context assembly: the rendering half of `buildNodeContext`, moved
- * without semantic change. Same section headers, same flags, same budgets
- * (last-8 scratchpad), same message ordering
- * `[system, user-blob, ...history, ...toolMessages, user(prompt)]`.
+ * with the same section headers, flags and budgets (last-8 scratchpad).
+ * Ordering is `[system, stable, ...history, ...toolMessages, live + prompt]`:
+ * everything that changes between turns sits in the last message, so the
+ * request up to there only grows and providers can serve it from cache.
  * No I/O here — all retrieval happens before this call.
  */
 export function assembleContext(input: AssembleContextInput): LLmMessage[] {
@@ -194,23 +195,28 @@ ${currentContext.scratchpad.slice(-8).join("\n") || "No previous steps yet"}
         })
       : [];
 
-  const userContent = `
+  const stableContent = `
 ${consumedArtifactsContent.join("\n")}
 ${memoryContext}
 === CURRENT TASK ===
 ${task}
-${fileTreeContext}
-${relevantFilesContext}
-${scratchpadContext}
-${factsSection(facts)}
-${notesSection(notes)}
   `.trim();
+
+  const liveSections = [
+    fileTreeContext,
+    relevantFilesContext,
+    scratchpadContext,
+    factsSection(facts),
+    notesSection(notes),
+  ]
+    .map((section) => section.trim())
+    .filter((section) => section.length > 0);
 
   return [
     { role: "system", content: systemPrompt },
-    { role: "user", content: userContent },
+    { role: "user", content: stableContent },
     ...historyMessages,
     ...toolMessages,
-    { role: "user", content: prompt },
+    { role: "user", content: [...liveSections, prompt].join("\n\n") },
   ];
 }

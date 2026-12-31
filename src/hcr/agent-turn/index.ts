@@ -2,6 +2,7 @@ export { runAgentTurn } from "./run-agent-turn";
 export {
   AgentTurnOutputError,
   type AgentToolHistoryEntry,
+  type AgentTurnProgress,
   type AgentTurnEvent,
   type AgentTurnMode,
   type AgentTurnModel,

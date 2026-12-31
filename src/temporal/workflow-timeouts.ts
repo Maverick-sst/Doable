@@ -18,7 +18,7 @@ export const STRUCTURED_NODE_ACTIVITY_TIMEOUT = "30 minutes" as const;
 export const TOOL_NODE_ACTIVITY_TIMEOUT = "60 minutes" as const;
 
 /** Heartbeat lease; the heartbeat fires every 30 seconds. */
-export const HEARTBEAT_TIMEOUT = "10 minutes" as const;
+export const HEARTBEAT_TIMEOUT = "2 minutes" as const;
 
 /** Bound on one activity attempt including scheduled retries. */
 export const NODE_SCHEDULE_TO_CLOSE_TIMEOUT = "2 hours" as const;

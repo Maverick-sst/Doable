@@ -119,6 +119,55 @@ function shortLog(content: string): string {
   return content.length > 100 ? `${content.substring(0, 100)}...` : content;
 }
 
+interface PendingToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+/**
+ * Calls in the last saved turn that have no result. The process died before
+ * finishing them; the tool layer's idempotency key makes a repeat safe.
+ */
+function unansweredCalls(history: AgentToolHistoryEntry[]): PendingToolCall[] {
+  const last = history.findLastIndex((entry) => entry.role === "assistant");
+  const turn = history[last];
+  if (!turn || turn.role !== "assistant") return [];
+  const answered = new Set(
+    history
+      .slice(last + 1)
+      .map((entry) => (entry.role === "tool" ? entry.tool_call_id : null)),
+  );
+  return ((turn.tool_calls ?? []) as {
+    id: string;
+    function: { name: string; arguments: string };
+  }[])
+    .filter((call) => !answered.has(call.id))
+    .map((call) => ({ id: call.id, ...call.function }));
+}
+
+/** Rebuilds the short step log from saved results. */
+function scratchpadFrom(history: AgentToolHistoryEntry[]): string[] {
+  const steps: string[] = [];
+  const names = new Map<string, string>();
+  let iteration = 0;
+  for (const entry of history) {
+    if (entry.role === "assistant") {
+      iteration++;
+      for (const call of (entry.tool_calls ?? []) as {
+        id: string;
+        function: { name: string };
+      }[]) {
+        names.set(call.id, call.function.name);
+      }
+    } else {
+      const name = names.get(entry.tool_call_id) ?? "tool";
+      steps.push(`[${iteration}]: ${name}() -> ${shortLog(entry.content)}`);
+    }
+  }
+  return steps;
+}
+
 /**
  * Tool turn: model → tool authorization → execution → persistence hooks →
  * continue. The model only ever sees tools the configuration allows, and an
@@ -126,70 +175,46 @@ function shortLog(content: string): string {
  */
 async function runToolTurn(
   input: RunAgentTurnInput,
+  now: () => number,
   startedAt: number,
 ): Promise<AgentTurnOutcome> {
-  const now = input.now ?? Date.now;
   const maxIterations = Math.max(1, input.maxIterations ?? 1);
   const wallClockMs = input.wallClockMs ?? Number.POSITIVE_INFINITY;
   const eligible = new Set(input.config.toolPolicy.eligibleTools);
   const allowedTools = (input.tools ?? []).filter((tool) =>
     eligible.has(tool.function.name),
   );
-  const toolHistory: AgentToolHistoryEntry[] = [];
-  const scratchpad: string[] = [];
-  let iterations = 0;
+  const toolHistory: AgentToolHistoryEntry[] = [
+    ...(input.resumeFrom?.toolHistory ?? []),
+  ];
+  const scratchpad = scratchpadFrom(toolHistory);
+  let iterations = input.resumeFrom?.iterations ?? 0;
 
-  while (iterations < maxIterations) {
-    if (now() - startedAt >= wallClockMs) {
-      return {
-        status: "incomplete",
-        reason: "wall_clock",
-        iterations,
-        elapsedMs: now() - startedAt,
-        toolHistory,
-      };
-    }
-    iterations++;
+  const settle = () => ({
+    iterations,
+    elapsedMs: now() - startedAt,
+    toolHistory,
+  });
 
-    const messages = input.nextMessages
-      ? await input.nextMessages({ toolHistory, iteration: iterations, scratchpad })
-      : input.messages;
-
-    const callStarted = now();
-    const response = await input.model.call({ messages, tools: allowedTools });
-    await emitUsage(input, response, now() - callStarted);
-
-    if (!response.content && response.toolCalls.length === 0) {
-      return {
-        status: "stopped",
-        iterations,
-        elapsedMs: now() - startedAt,
-        toolHistory,
-      };
-    }
-
-    toolHistory.push({
-      role: "assistant",
-      content: response.content,
-      tool_calls: response.toolCalls.map((call) => ({
-        id: call.id,
-        type: "function" as const,
-        function: { name: call.name, arguments: call.arguments },
-      })),
+  async function save(): Promise<void> {
+    const start = toolHistory.findLastIndex(
+      (entry) => entry.role === "assistant",
+    );
+    await input.saveTurn?.({
+      iteration: iterations,
+      entries: toolHistory.slice(start),
+      elapsedMs: now() - startedAt,
     });
+  }
 
-    if (response.toolCalls.length === 0) {
-      return {
-        status: "stopped",
-        iterations,
-        elapsedMs: now() - startedAt,
-        toolHistory,
-      };
-    }
+  async function answer(call: PendingToolCall, content: string): Promise<void> {
+    toolHistory.push({ role: "tool", content, tool_call_id: call.id });
+    await save();
+  }
 
-    let completed = false;
-
-    for (const toolCall of response.toolCalls) {
+  /** Runs the calls in order; true when one of them completed the turn. */
+  async function runCalls(calls: PendingToolCall[]): Promise<boolean> {
+    for (const toolCall of calls) {
       if (!eligible.has(toolCall.name)) {
         // Authorization is server-side: a model cannot widen its own policy.
         await input.onEvent?.({
@@ -200,21 +225,16 @@ async function runToolTurn(
             reason: "not_eligible",
           },
         });
-        toolHistory.push({
-          role: "tool",
-          content: `Error: tool "${toolCall.name}" is not permitted for this agent`,
-          tool_call_id: toolCall.id,
-        });
+        await answer(
+          toolCall,
+          `Error: tool "${toolCall.name}" is not permitted for this agent`,
+        );
         continue;
       }
 
       const args = parseToolArguments(toolCall.arguments);
       if (!args) {
-        toolHistory.push({
-          role: "tool",
-          content: "Error: tool arguments were not valid JSON",
-          tool_call_id: toolCall.id,
-        });
+        await answer(toolCall, "Error: tool arguments were not valid JSON");
         continue;
       }
 
@@ -231,40 +251,69 @@ async function runToolTurn(
         arguments: args,
         iteration: iterations,
       });
-
-      toolHistory.push({
-        role: "tool",
-        content: result.content,
-        tool_call_id: toolCall.id,
-      });
       scratchpad.push(
         `[${iterations}]: ${toolCall.name}() -> ${shortLog(result.content)}`,
       );
 
       if (result.completesTurn) {
-        completed = true;
-        break;
+        // Left unsaved on purpose: after a crash here the call is still
+        // unanswered, so the next attempt repeats it and completes.
+        toolHistory.push({
+          role: "tool",
+          content: result.content,
+          tool_call_id: toolCall.id,
+        });
+        return true;
       }
+      await answer(toolCall, result.content);
+    }
+    return false;
+  }
+
+  if (await runCalls(unansweredCalls(toolHistory))) {
+    return { status: "completed", output: null, ...settle() };
+  }
+
+  while (iterations < maxIterations) {
+    if (now() - startedAt >= wallClockMs) {
+      return { status: "incomplete", reason: "wall_clock", ...settle() };
+    }
+    iterations++;
+
+    const messages = input.nextMessages
+      ? await input.nextMessages({ toolHistory, iteration: iterations, scratchpad })
+      : input.messages;
+
+    const callStarted = now();
+    const response = await input.model.call({ messages, tools: allowedTools });
+    await emitUsage(input, response, now() - callStarted);
+
+    if (!response.content && response.toolCalls.length === 0) {
+      return { status: "stopped", ...settle() };
     }
 
-    if (completed) {
-      return {
-        status: "completed",
-        output: null,
-        iterations,
-        elapsedMs: now() - startedAt,
-        toolHistory,
-      };
+    toolHistory.push({
+      role: "assistant",
+      content: response.content,
+      tool_calls: response.toolCalls.map((call) => ({
+        id: call.id,
+        type: "function" as const,
+        function: { name: call.name, arguments: call.arguments },
+      })),
+    });
+
+    // Not saved: a retry should ask again rather than replay the stop.
+    if (response.toolCalls.length === 0) {
+      return { status: "stopped", ...settle() };
+    }
+
+    await save();
+    if (await runCalls(response.toolCalls)) {
+      return { status: "completed", output: null, ...settle() };
     }
   }
 
-  return {
-    status: "incomplete",
-    reason: "iterations",
-    iterations,
-    elapsedMs: now() - startedAt,
-    toolHistory,
-  };
+  return { status: "incomplete", reason: "iterations", ...settle() };
 }
 
 /**
@@ -277,9 +326,10 @@ export async function runAgentTurn(
   input: RunAgentTurnInput,
 ): Promise<AgentTurnOutcome> {
   const now = input.now ?? Date.now;
-  const startedAt = now();
+  // Time spent before a crash still counts against the wall-clock budget.
+  const startedAt = now() - (input.resumeFrom?.elapsedMs ?? 0);
 
   return input.mode === "structured_json"
     ? runStructuredTurn(input, startedAt)
-    : runToolTurn(input, startedAt);
+    : runToolTurn(input, now, startedAt);
 }

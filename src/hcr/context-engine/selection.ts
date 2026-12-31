@@ -182,6 +182,36 @@ function pruneOrphanToolResults(
   return kept;
 }
 
+/** Tool history is compacted in blocks of this fraction of the budget. */
+const HISTORY_BLOCKS = 4;
+
+/**
+ * Drops whole blocks from the start of an oversized history. Trimming one
+ * entry per turn would move the start of the request every turn and defeat
+ * prompt caching; block boundaries stay put until the next block must go.
+ */
+function dropOldestBlocks(
+  entries: ToolHistoryEntry[],
+  available: number,
+  blockTokens: number,
+): ToolHistoryEntry[] {
+  const total = entries.reduce((sum, entry) => sum + toolEntryTokens(entry), 0);
+  if (total <= available) return entries;
+
+  let skipped = 0;
+  let nextBoundary = blockTokens;
+  for (let i = 0; i < entries.length; i++) {
+    // Cut only before an assistant entry, so no result loses its call.
+    if (skipped >= nextBoundary && entries[i].role === "assistant") {
+      if (total - skipped <= available) return entries.slice(i);
+      while (nextBoundary <= skipped) nextBoundary += blockTokens;
+    }
+    skipped += toolEntryTokens(entries[i]);
+  }
+  // The newest turn alone is too large; the caller trims entry by entry.
+  return entries;
+}
+
 function notesFor(meter: Meter, missing: ArtifactType[], stale: number): string[] {
   const notes: string[] = [];
   for (const type of missing) {
@@ -481,9 +511,13 @@ export function selectContext(input: SelectionInput): ContextSelection {
   }
 
   // Optional: newest tool steps first, then newest conversation messages.
-  const toolEntries = [...input.toolHistory];
+  const toolEntries = dropOldestBlocks(
+    input.toolHistory,
+    meter.limit - meter.used,
+    Math.ceil(meter.limit / HISTORY_BLOCKS),
+  );
   const keptTool: ToolHistoryEntry[] = [];
-  let droppedTool = 0;
+  let droppedTool = input.toolHistory.length - toolEntries.length;
   for (let i = toolEntries.length - 1; i >= 0; i--) {
     if (charge(meter, toolEntryTokens(toolEntries[i]))) {
       keptTool.push(toolEntries[i]);
