@@ -14,6 +14,7 @@ const agentTypeSchema = z.enum([
   "BACKEND_ENG",
   "REPAIR_ENG",
   "QA_ENG",
+  "DEPLOYER",
 ]);
 
 const capabilitySchema = z.enum([

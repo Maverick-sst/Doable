@@ -2,9 +2,11 @@ import path from "node:path";
 import { NativeConnection, Worker } from "@temporalio/worker";
 import * as greetActivities from "./activities/greetActivity";
 import * as pilotActivities from "./activities/pilotActivity";
+import * as deployActivities from "./activities/deployActivities";
 import * as hcrActivities from "./activities/hcrActivities";
 import * as memoryActivities from "./activities/memoryActivities";
 import * as verificationActivities from "./activities/verificationActivities";
+import { restoreLiveDeployments } from "@/src/runtime/deploy";
 import {
   getTemporalConnectionOptions,
   getTemporalNamespace,
@@ -48,6 +50,7 @@ async function run() {
       ...hcrActivities,
       ...memoryActivities,
       ...verificationActivities,
+      ...deployActivities,
     },
     taskQueue,
     namespace,
@@ -63,6 +66,12 @@ async function run() {
   console.log(
     `[temporal-worker] polling queue=${taskQueue} namespace=${namespace} ` +
       `host=${connectionOptions.address}`,
+  );
+  void restoreLiveDeployments().then(
+    (count) => {
+      if (count > 0) console.log(`[temporal-worker] restarted ${count} deployed app(s)`);
+    },
+    () => console.warn("[temporal-worker] could not restore deployed apps"),
   );
   await worker.run();
 }

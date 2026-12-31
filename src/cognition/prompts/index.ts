@@ -6,5 +6,6 @@ export { CHANGE_PLANNER_SYSTEM_PROMPT } from "./change-planner-prompt";
 export { SCAFFOLD_ENGINEER_SYSTEM_PROMPT } from "./scaffold-engineer-prompt";
 export { FRONTEND_ENGINEER_SYSTEM_PROMPT } from "./frontend-engineer-prompt";
 export { BACKEND_ENGINEER_SYSTEM_PROMPT } from "./backend-engineer-prompt";
+export { DEPLOYER_SYSTEM_PROMPT } from "./deployer-prompt";
 export { QA_SYSTEM_PROMPT } from "./qa-prompt";
 export { REPAIR_ENGINEER_SYSTEM_PROMPT } from "./repair-prompt";

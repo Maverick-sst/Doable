@@ -37,4 +37,13 @@ export const REPAIR_ACTIVITY_TIMEOUT = "60 minutes" as const;
 /** Total verification plus at most one repair and re-verification. */
 export const VERIFICATION_WORKFLOW_TIMEOUT = "6 hours" as const;
 
+/** One deployment stage; the longest is install plus build. */
+export const DEPLOY_STAGE_ACTIVITY_TIMEOUT = "25 minutes" as const;
+
+/** Stopping a failed release and restoring the live one. */
+export const DEPLOY_FAIL_ACTIVITY_TIMEOUT = "3 minutes" as const;
+
+/** Shorter than the age at which a deployment counts as abandoned. */
+export const DEPLOY_WORKFLOW_TIMEOUT = "2 hours" as const;
+
 export const REPAIR_MAX_ATTEMPTS = 2 as const;

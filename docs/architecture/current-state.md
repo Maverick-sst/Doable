@@ -298,6 +298,11 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
   reset on every run, so a pass always names the snapshot it was seen on. QA and
   repair end through `finishSideExecution()`, which never changes the project's
   status. Drill: `scripts/verify-qa.ts`.
+- 2026-12-31: `src/runtime/deploy` puts a verified snapshot live through
+  `deployWorkflow` (source → build → provision → deploy → verify → publish).
+  Releases run as systemd user services in their own sandbox under
+  `.doable/deployments`; a gateway per project owns the address and follows a
+  `current` link, so publish and rollback are one rename.
 - 2026-12-31: a prompt on a finished app starts at `CHANGE_PLANNER`
   (`src/runtime/workflows/hcr/change-run.ts`), whose `CHANGE_PLAN` picks the
   engineers and limits which existing files they may edit. A check whose worker

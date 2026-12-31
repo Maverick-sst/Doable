@@ -120,15 +120,20 @@ completed tool calls; the prefix is byte-identical between turns. **Met:**
 runs once. A dead worker is noticed after 2 minutes (was 10). Actual cache hit
 rates need a real provider.
 
-### P6 — Deploy (G9)
+### P6 — Deploy (G9) — local target delivered 2026-12-31
 - `deployWorkflow`: source snapshot → build → provision → deploy → verify →
   publish, with step logs and rollback to the last healthy version.
 - A deployer agent reads evidence. It fixes deploy config itself and hands code
-  faults to repair with a root cause.
+  faults back with a root cause. The user can turn that into a change request:
+  the approval covers exact bytes, so the source is never patched mid-deploy.
 - Approval is bound to the exact snapshot hash.
 
 **Accept:** deploy a passing app and open its URL; a failing health check leaves
-the previous version live.
+the previous version live. **Met** on the local target by
+`scripts/verify-deploy.ts`. The target is bubblewrap plus systemd user services,
+because this machine has no running Docker daemon. Docker, Kubernetes and
+ECR/EKS targets are **not built**: none could be verified here, and AWS needs
+the maintainer's approval.
 
 ### P7 — Evals and hardening (G10, G11)
 - Phased prompts on one app; score = browser checks and code quality, plus cost.

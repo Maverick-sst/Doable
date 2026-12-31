@@ -30,6 +30,11 @@ function bwrapBinary(): string {
   return process.env.DOABLE_BWRAP ?? "bwrap";
 }
 
+/** Absolute, for a service manager that does not share our PATH. */
+export function bwrapPath(): string {
+  return process.env.DOABLE_BWRAP ?? findExecutable("bwrap") ?? "/usr/bin/bwrap";
+}
+
 interface RunResult {
   code: number | null;
   output: string;
@@ -38,7 +43,7 @@ interface RunResult {
 }
 
 /** Keeps the end of the output: that is where builds report their errors. */
-function run(
+export function run(
   command: string,
   args: string[],
   options: { timeoutMs: number; stdin?: ChildProcess },
@@ -146,16 +151,18 @@ export function systemdMemory(value: string): string {
   return value.replace(/i$/, "");
 }
 
-function limitArgs(): string[] {
+export function limitProperties(): string[] {
   const cpu = Number.parseFloat(process.env.SANDBOX_CPU_LIMIT ?? "2");
   return [
-    "--user", "--scope", "--quiet", "--collect",
     "-p", `MemoryMax=${systemdMemory(process.env.SANDBOX_MEMORY_LIMIT ?? "2Gi")}`,
     "-p", "MemorySwapMax=0",
     "-p", `CPUQuota=${Math.round((cpu > 0 ? cpu : 2) * 100)}%`,
     "-p", "TasksMax=512",
-    "--",
   ];
+}
+
+function limitArgs(): string[] {
+  return ["--user", "--scope", "--quiet", "--collect", ...limitProperties(), "--"];
 }
 
 /**
@@ -175,6 +182,104 @@ function openSocket(socketPath: string): number | null {
   return null;
 }
 
+const PROXY_ENV: Record<string, string> = {
+  HTTPS_PROXY: PROXY_URL,
+  https_proxy: PROXY_URL,
+  HTTP_PROXY: PROXY_URL,
+  http_proxy: PROXY_URL,
+  NO_PROXY: "localhost,127.0.0.1",
+  no_proxy: "localhost,127.0.0.1",
+};
+
+/** What every isolated process gets: the system, a toolchain and no more. */
+export function baseArgs(): string[] {
+  return [
+    ...ISOLATION,
+    ...systemBinds(),
+    ...toolchainBinds(),
+    "--ro-bind", path.resolve("docker/sandbox"), "/opt/doable",
+    "--proc", "/proc",
+    "--dev", "/dev",
+    "--setenv", "PATH", "/opt/node/bin:/opt/bun:/usr/local/bin:/usr/bin:/bin",
+  ];
+}
+
+/**
+ * bubblewrap arguments for one command over a state directory. Without
+ * `proxyDir` the command has no way out at all.
+ */
+export function isolatedArgs(input: {
+  stateDir: string;
+  inner: string[];
+  env?: Record<string, string>;
+  proxyDir?: string;
+  /** Holds the socket the app is served on. Defaults to the state's own. */
+  previewDir?: string;
+  /** Mounted at /data for apps that keep something between releases. */
+  dataDir?: string;
+}): string[] {
+  const env = {
+    ...SANDBOX_ENV,
+    DATA_DIR: input.dataDir ? "/data" : "/tmp/data",
+    ...input.env,
+  };
+  return [
+    ...baseArgs(),
+    "--ro-bind", path.join(input.stateDir, "passwd"), "/etc/passwd",
+    "--bind", path.join(input.stateDir, "tmp"), "/tmp",
+    "--bind", path.join(input.stateDir, "home"), "/home/sandbox",
+    "--bind", path.join(input.stateDir, "workspace"), "/workspace",
+    ...(input.proxyDir ? ["--ro-bind", input.proxyDir, "/run/doable"] : []),
+    ...(input.dataDir ? ["--bind", input.dataDir, "/data"] : []),
+    "--bind", input.previewDir ?? path.join(input.stateDir, "preview"), "/run/doable-preview",
+    "--chdir", "/workspace",
+    ...Object.entries(env).flatMap(([key, value]) => ["--setenv", key, value]),
+    "--",
+    ...input.inner,
+  ];
+}
+
+/** Command that runs an app and offers its port on the preview socket. */
+export function serveCommand(plan: { command: string; port: number }): string[] {
+  return ["node", "/opt/doable/bridge.mjs", plan.command, String(plan.port)];
+}
+
+/** Makes a sandboxed app's socket reachable on a loopback port. */
+export async function forwardSocket(
+  socketPath: string,
+): Promise<{ url: string; close(): void }> {
+  let socketFd: number | null = null;
+  const server = createServer((client) => {
+    socketFd ??= openSocket(socketPath);
+    if (socketFd === null) {
+      client.destroy();
+      return;
+    }
+    const upstream = connect({ path: `/proc/self/fd/${socketFd}` });
+    client.pipe(upstream).pipe(client);
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.on("close", () => upstream.destroy());
+    upstream.on("close", () => client.destroy());
+  });
+  const port = await new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (address && typeof address === "object") resolve(address.port);
+      else reject(new Error("Could not allocate a preview port"));
+    });
+  });
+  return {
+    url: `http://127.0.0.1:${port}/`,
+    close() {
+      server.close();
+      if (socketFd !== null) closeSync(socketFd);
+      socketFd = null;
+    },
+  };
+}
+
 class LocalHandle implements SandboxHandle {
   readonly details: Record<string, string>;
   private preview: SandboxPreview | null = null;
@@ -182,8 +287,10 @@ class LocalHandle implements SandboxHandle {
   constructor(
     readonly id: string,
     private readonly state: string,
+    private readonly proxyDir: string,
     private readonly proxy: Server,
     private readonly limited: boolean,
+    private readonly keepState: boolean,
   ) {
     this.details = { limits: limited ? "systemd" : "none" };
   }
@@ -192,35 +299,12 @@ class LocalHandle implements SandboxHandle {
     inner: string[],
     env: Record<string, string> = {},
   ): [string, string[]] {
-    const variables = {
-      ...SANDBOX_ENV,
-      PATH: "/opt/node/bin:/opt/bun:/usr/local/bin:/usr/bin:/bin",
-      HTTPS_PROXY: PROXY_URL,
-      https_proxy: PROXY_URL,
-      HTTP_PROXY: PROXY_URL,
-      http_proxy: PROXY_URL,
-      NO_PROXY: "localhost,127.0.0.1",
-      no_proxy: "localhost,127.0.0.1",
-      ...env,
-    };
-    const args = [
-      ...ISOLATION,
-      ...systemBinds(),
-      ...toolchainBinds(),
-      "--ro-bind", path.resolve("docker/sandbox"), "/opt/doable",
-      "--ro-bind", path.join(this.state, "passwd"), "/etc/passwd",
-      "--proc", "/proc",
-      "--dev", "/dev",
-      "--bind", path.join(this.state, "tmp"), "/tmp",
-      "--bind", path.join(this.state, "home"), "/home/sandbox",
-      "--bind", path.join(this.state, "workspace"), "/workspace",
-      "--ro-bind", path.join(this.state, "proxy"), "/run/doable",
-      "--bind", path.join(this.state, "preview"), "/run/doable-preview",
-      "--chdir", "/workspace",
-      ...Object.entries(variables).flatMap(([key, value]) => ["--setenv", key, value]),
-      "--",
-      ...inner,
-    ];
+    const args = isolatedArgs({
+      stateDir: this.state,
+      proxyDir: this.proxyDir,
+      inner,
+      env: { ...PROXY_ENV, ...env },
+    });
     return this.limited
       ? ["systemd-run", [...limitArgs(), bwrapBinary(), ...args]]
       : [bwrapBinary(), args];
@@ -264,12 +348,7 @@ class LocalHandle implements SandboxHandle {
     timeoutMs: number,
   ): Promise<SandboxPreview | null> {
     if (!plan) return null;
-    const [binary, args] = this.commandLine([
-      "node",
-      "/opt/doable/bridge.mjs",
-      plan.command,
-      String(plan.port),
-    ]);
+    const [binary, args] = this.commandLine(serveCommand(plan));
     const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"] });
     let log = "";
     const collect = (chunk: Buffer): void => {
@@ -281,37 +360,15 @@ class LocalHandle implements SandboxHandle {
       log += error.message;
     });
 
-    let socketFd: number | null = null;
-    const server = createServer((client) => {
-      socketFd ??= openSocket(path.join(this.state, "preview", "preview.sock"));
-      if (socketFd === null) {
-        client.destroy();
-        return;
-      }
-      const upstream = connect({ path: `/proc/self/fd/${socketFd}` });
-      client.pipe(upstream).pipe(client);
-      client.on("error", () => upstream.destroy());
-      upstream.on("error", () => client.destroy());
-      client.on("close", () => upstream.destroy());
-      upstream.on("close", () => client.destroy());
-    });
-    const port = await new Promise<number>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        if (address && typeof address === "object") resolve(address.port);
-        else reject(new Error("Could not allocate a preview port"));
-      });
-    });
-
+    const forward = await forwardSocket(
+      path.join(this.state, "preview", "preview.sock"),
+    );
+    const { url } = forward;
     const stop = async (): Promise<void> => {
       child.kill("SIGKILL");
-      server.close();
-      if (socketFd !== null) closeSync(socketFd);
-      socketFd = null;
+      forward.close();
       this.preview = null;
     };
-    const url = `http://127.0.0.1:${port}/`;
     try {
       await waitForHttp(url, timeoutMs, () =>
         child.exitCode === null
@@ -335,7 +392,8 @@ class LocalHandle implements SandboxHandle {
   async destroy(): Promise<void> {
     await this.preview?.stop();
     this.proxy.close();
-    await rm(this.state, { recursive: true, force: true });
+    await rm(this.proxyDir, { recursive: true, force: true });
+    if (!this.keepState) await rm(this.state, { recursive: true, force: true });
   }
 }
 
@@ -386,33 +444,50 @@ export class LocalSandboxAdapter implements SandboxAdapter {
     return { available: true };
   }
 
-  async create(options: SandboxCreateOptions): Promise<SandboxHandle> {
+  async create(
+    options: SandboxCreateOptions & {
+      /** Keep everything here after `destroy`, to run it later. */
+      stateDir?: string;
+    },
+  ): Promise<SandboxHandle> {
     await sweepAbandoned();
     this.limited ??=
       (await run("systemd-run", [...limitArgs(), "true"], {
         timeoutMs: PROBE_TIMEOUT_MS,
       })).code === 0;
 
-    const state = await mkdtemp(
-      path.join(os.tmpdir(), `${STATE_PREFIX}${process.pid}-`),
-    );
+    const tempDir = (): Promise<string> =>
+      mkdtemp(path.join(os.tmpdir(), `${STATE_PREFIX}${process.pid}-`));
+    const state = options.stateDir ?? (await tempDir());
+    // Apart from the state: a socket path may only be about 100 characters.
+    const proxyDir = await tempDir();
     let handle: LocalHandle | null = null;
     try {
-      for (const name of ["workspace", "home", "tmp", "proxy", "preview"]) {
-        await mkdir(path.join(state, name));
+      for (const name of ["workspace", "home", "tmp", "preview"]) {
+        await mkdir(path.join(state, name), { recursive: true });
       }
       const { uid, gid } = os.userInfo();
       await writeFile(
         path.join(state, "passwd"),
         `sandbox:x:${uid}:${gid}::/home/sandbox:/bin/sh\n`,
       );
-      const proxy = await startRegistryProxy(path.join(state, "proxy", "proxy.sock"));
-      handle = new LocalHandle(options.runId, state, proxy, this.limited);
+      const proxy = await startRegistryProxy(path.join(proxyDir, "proxy.sock"));
+      handle = new LocalHandle(
+        options.runId,
+        state,
+        proxyDir,
+        proxy,
+        this.limited,
+        options.stateDir !== undefined,
+      );
       await handle.copyIn(options.sourceDir);
       return handle;
     } catch (error) {
       if (handle) await handle.destroy();
-      else await rm(state, { recursive: true, force: true });
+      else {
+        await rm(proxyDir, { recursive: true, force: true });
+        if (!options.stateDir) await rm(state, { recursive: true, force: true });
+      }
       throw error;
     }
   }

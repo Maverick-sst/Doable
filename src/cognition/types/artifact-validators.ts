@@ -232,6 +232,32 @@ export const ChangePlanSchema = z.object({
 
 export type ChangePlan = z.infer<typeof ChangePlanSchema>;
 
+const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
+
+export const DeployConfigChangeSchema = z.object({
+  build: z.string().min(1).max(500).optional(),
+  start: z.string().min(1).max(500).optional(),
+  port: z.number().int().min(1024).max(65535).optional(),
+  healthPath: z.string().max(200).regex(/^\/(?!\/)/).optional(),
+  env: z.record(z.string().regex(ENV_NAME), z.string().max(500)).optional(),
+});
+
+export const DeployDiagnosisSchema = z.object({
+  rootCause: z.string().min(1).max(2_000),
+  owner: z.enum(["config", "code", "platform"]),
+  config: DeployConfigChangeSchema.default({}),
+  suggestedChange: z.string().max(2_000).default(""),
+}).superRefine((diagnosis, context) => {
+  if (diagnosis.owner === "config" && Object.keys(diagnosis.config).length === 0) {
+    context.addIssue({ code: "custom", message: "A config fault needs a config change" });
+  }
+  if (diagnosis.owner === "code" && !diagnosis.suggestedChange) {
+    context.addIssue({ code: "custom", message: "A code fault needs a suggestedChange" });
+  }
+});
+
+export type DeployDiagnosis = z.infer<typeof DeployDiagnosisSchema>;
+
 export function validateArtifact(type: ArtifactType, content: unknown): Record<string, unknown> {
   let result;
   switch (type) {
@@ -252,6 +278,9 @@ export function validateArtifact(type: ArtifactType, content: unknown): Record<s
       break;
     case ArtifactType.CHANGE_PLAN:
       result = ChangePlanSchema.safeParse(content);
+      break;
+    case ArtifactType.DEPLOY_DIAGNOSIS:
+      result = DeployDiagnosisSchema.safeParse(content);
       break;
     default:
       throw new Error(`Unsupported artifact validation type: ${type}`);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
+import { removeDeployments } from "@/src/runtime/deploy";
 import { invalidateProjectCache } from "@/src/runtime/cache";
 
 const UpdateProjectSchema = z.object({
@@ -143,6 +144,9 @@ export async function DELETE(
   if (deleted.count === 0) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
+
+  // A deleted project must not leave its app running on this machine.
+  await removeDeployments(id);
 
   // Drop hot entries immediately; the FK cascade removes durable rows.
   await invalidateProjectCache(id);

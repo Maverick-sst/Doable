@@ -25,12 +25,20 @@ const EXCLUDED_SEGMENTS = new Set([
   "coverage",
 ]);
 
-export function getWorkspaceRoot(): string {
+function getDoableHome(): string {
   const configured = process.env.DOABLE_HOME;
-  const root = configured
+  return configured
     ? path.resolve(configured)
     : path.join(process.cwd(), ".doable");
-  return path.join(root, "projects");
+}
+
+export function getWorkspaceRoot(): string {
+  return path.join(getDoableHome(), "projects");
+}
+
+/** Built releases and app data; never part of the editable workspace. */
+export function getDeploymentRoot(projectId: string): string {
+  return path.join(getDoableHome(), "deployments", projectId);
 }
 
 export function getProjectRoot(projectId: string): string {

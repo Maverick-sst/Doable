@@ -4,6 +4,7 @@ import {
   BACKEND_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
   PRD_REVIEWER_SYSTEM_PROMPT,
+  DEPLOYER_SYSTEM_PROMPT,
   QA_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
   RESEARCHER_SYSTEM_PROMPT,
@@ -70,4 +71,5 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
     "1.1.0",
   ),
   QA_ENG: versionedPrompt("qa-engineer-system", QA_SYSTEM_PROMPT),
+  DEPLOYER: versionedPrompt("deployer-system", DEPLOYER_SYSTEM_PROMPT),
 };
