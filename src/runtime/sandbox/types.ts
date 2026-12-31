@@ -1,7 +1,6 @@
 /**
- * Disposable sandbox seam. The verification runtime depends on this interface
- * only; Kubernetes is one adapter, and a future local-container adapter can
- * replace it without touching verification or repair.
+ * Disposable sandbox seam. Verification, repair and agent checks depend on
+ * this interface only; Kubernetes and local bubblewrap are its adapters.
  */
 
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
@@ -56,9 +55,11 @@ export interface SandboxPreview {
 
 export interface SandboxHandle {
   id: string;
-  namespace: string;
-  podName: string;
+  /** Adapter-specific facts recorded as evidence. */
+  details: Record<string, string>;
   exec(command: string, options: SandboxExecOptions): Promise<SandboxExecResult>;
+  /** Copies a host directory over /workspace, keeping other files there. */
+  copyIn(sourceDir: string): Promise<void>;
   startPreview(plan: PreviewPlan, timeoutMs: number): Promise<SandboxPreview | null>;
   destroy(): Promise<void>;
 }

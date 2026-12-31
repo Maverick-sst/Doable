@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { checkSandboxCluster, withSandboxContext, type ClusterCheck } from "./cluster";
 import {
@@ -6,6 +6,8 @@ import {
   kubectlBinary,
   runKubectl,
 } from "./kubectl";
+import { SandboxError } from "./errors";
+import { intFromEnv, SANDBOX_ENV, shellQuote, waitForHttp } from "./shared";
 import type {
   SandboxAdapter,
   SandboxAvailability,
@@ -21,21 +23,6 @@ const CONTAINER_NAME = "workspace";
 const POD_NAME = "workspace";
 const READY_TIMEOUT_MS = 120_000;
 
-export class SandboxError extends Error {
-  readonly code: string;
-
-  constructor(code: string, message: string) {
-    super(message);
-    this.name = "SandboxError";
-    this.code = code;
-  }
-}
-
-function intFromEnv(name: string, fallback: number): number {
-  const parsed = Number.parseInt(process.env[name] ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
 function sandboxImage(): string {
   return process.env.SANDBOX_IMAGE ?? "doable-sandbox:latest";
 }
@@ -47,10 +34,6 @@ function namespaceFor(runId: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 24);
   return `doable-${safe || "run"}`;
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 function environmentPrefix(env: Record<string, string>): string {
@@ -156,16 +139,7 @@ function podManifest(namespace: string, runId: string) {
           imagePullPolicy: "IfNotPresent",
           command: ["sleep", "infinity"],
           workingDir: "/workspace",
-          env: [
-            { name: "HOME", value: "/home/sandbox" },
-            { name: "TMPDIR", value: "/tmp" },
-            { name: "CI", value: "1" },
-            { name: "NEXT_TELEMETRY_DISABLED", value: "1" },
-            { name: "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", value: "1" },
-            { name: "COREPACK_ENABLE_DOWNLOAD_PROMPT", value: "0" },
-            { name: "DO_NOT_TRACK", value: "1" },
-            { name: "npm_config_update_notifier", value: "false" },
-          ],
+          env: Object.entries(SANDBOX_ENV).map(([name, value]) => ({ name, value })),
           ports: [{ name: "preview", containerPort: 4173 }],
           resources: {
             requests: { cpu: "100m", memory: "128Mi" },
@@ -238,56 +212,24 @@ function getFreePort(): Promise<number> {
   });
 }
 
-async function waitForHttp(url: string, timeoutMs: number, child: ChildProcess) {
-  const deadline = Date.now() + timeoutMs;
-  let lastError = "";
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new SandboxError(
-        "preview_forward_exited",
-        `Preview port-forward exited (${child.exitCode})`,
-      );
-    }
-    try {
-      const response = await fetch(url, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(3_000),
-      });
-      if (response.status < 500) return;
-      lastError = `HTTP ${response.status}`;
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 400));
-  }
-  throw new SandboxError(
-    "preview_unavailable",
-    `Preview did not become reachable: ${lastError.slice(0, 300)}`,
-  );
-}
-
 class KubernetesHandle implements SandboxHandle {
   readonly id: string;
-  readonly namespace: string;
-  readonly podName: string;
+  readonly details: Record<string, string>;
+  private readonly namespace: string;
+  private readonly podName = POD_NAME;
   private preview: SandboxPreview | null = null;
 
   constructor(id: string, namespace: string) {
     this.id = id;
     this.namespace = namespace;
-    this.podName = POD_NAME;
+    this.details = { namespace, pod: POD_NAME };
   }
 
   async exec(
     command: string,
     options: SandboxExecOptions,
   ): Promise<SandboxExecResult> {
-    const prefix = environmentPrefix({
-      CI: "1",
-      HOST: "0.0.0.0",
-      PORT: "4173",
-      ...options.env,
-    });
+    const prefix = environmentPrefix({ ...SANDBOX_ENV, ...options.env });
     const result = await runKubectl(
       [
         "exec",
@@ -315,6 +257,23 @@ class KubernetesHandle implements SandboxHandle {
       timedOut: result.timedOut,
       durationMs: result.durationMs,
     };
+  }
+
+  async copyIn(sourceDir: string): Promise<void> {
+    const copied = await copyDirectoryIntoPod({
+      namespace: this.namespace,
+      podName: this.podName,
+      container: CONTAINER_NAME,
+      sourceDir,
+      destination: "/workspace",
+      timeoutMs: 120_000,
+    });
+    if (copied.code !== 0) {
+      throw new SandboxError(
+        "copy_failed",
+        `Could not copy the workspace into the sandbox: ${copied.stderr.slice(0, 800)}`,
+      );
+    }
   }
 
   async startPreview(
@@ -349,9 +308,22 @@ class KubernetesHandle implements SandboxHandle {
 
     const url = `http://127.0.0.1:${port}/`;
     try {
-      await waitForHttp(url, timeoutMs, child);
+      await waitForHttp(url, timeoutMs, () =>
+        child.exitCode === null
+          ? null
+          : new SandboxError(
+              "preview_forward_exited",
+              `Preview port-forward exited (${child.exitCode})`,
+            ),
+      );
     } catch (error) {
       child.kill("SIGKILL");
+      if (error instanceof SandboxError && error.code === "preview_unavailable") {
+        const log = await this.exec("tail -c 4000 /tmp/doable-preview.log", {
+          timeoutMs: 15_000,
+        });
+        throw new SandboxError(error.code, `${error.message}\n${log.output.trim()}`);
+      }
       throw error;
     }
 
@@ -464,21 +436,7 @@ export class KubernetesSandboxAdapter implements SandboxAdapter {
         );
       }
 
-      const copied = await copyDirectoryIntoPod({
-        namespace,
-        podName: POD_NAME,
-        container: CONTAINER_NAME,
-        sourceDir: options.sourceDir,
-        destination: "/workspace",
-        timeoutMs: 120_000,
-      });
-      if (copied.code !== 0) {
-        throw new SandboxError(
-          "copy_failed",
-          `Could not copy the workspace into the sandbox: ${copied.stderr.slice(0, 800)}`,
-        );
-      }
-
+      await handle.copyIn(options.sourceDir);
       return handle;
     } catch (error) {
       await handle.destroy();

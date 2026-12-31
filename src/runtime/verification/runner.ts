@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { rm } from "node:fs/promises";
 import { Prisma, VerificationStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -10,14 +8,20 @@ import {
   type WorkspaceSnapshotFile,
 } from "@/src/runtime/workspace";
 import {
-  getSandboxAdapter,
+  intFromEnv,
   planVerification,
+  SandboxError,
+  selectSandbox,
   type PackagePlan,
   type SandboxHandle,
   type SandboxPreview,
 } from "@/src/runtime/sandbox";
-import { SandboxError } from "@/src/runtime/sandbox/kubernetes";
-import { captureBrowserEvidence, type BrowserEvidence } from "./evidence";
+import {
+  browserProblems,
+  captureBrowserEvidence,
+  type BrowserEvidence,
+} from "./evidence";
+import { stageSnapshot } from "./staging";
 
 export type VerificationStepStatus =
   | "passed"
@@ -57,11 +61,6 @@ export interface VerificationRunResult {
 
 const PREVIEW_TTL_MS = 30 * 60 * 1000;
 
-function intFromEnv(name: string, fallback: number): number {
-  const parsed = Number.parseInt(process.env[name] ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
 export function snapshotHash(files: WorkspaceSnapshotFile[]): string {
   return createHash("sha256")
     .update(
@@ -71,21 +70,6 @@ export function snapshotHash(files: WorkspaceSnapshotFile[]): string {
         .join("\n"),
     )
     .digest("hex");
-}
-
-async function stageSnapshot(
-  files: WorkspaceSnapshotFile[],
-): Promise<string> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "doable-sandbox-"));
-  for (const file of files) {
-    const target = path.resolve(directory, file.path);
-    if (!target.startsWith(`${directory}${path.sep}`)) {
-      throw new Error(`Unsafe workspace path: ${file.path}`);
-    }
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, file.content);
-  }
-  return directory;
 }
 
 function summarizeOutput(steps: VerificationStep[]): string {
@@ -137,6 +121,21 @@ async function runStep(input: {
   };
 }
 
+function notRun(
+  name: VerificationStep["name"],
+  because: VerificationStep["name"],
+): VerificationStep {
+  return {
+    name,
+    command: null,
+    status: "skipped",
+    exitCode: null,
+    durationMs: 0,
+    output: `Not run because ${because} failed`,
+    required: false,
+  };
+}
+
 function resultStatus(steps: VerificationStep[]): VerificationStatus {
   const requiredFailures = steps.filter(
     (step) =>
@@ -160,11 +159,12 @@ function infraFailure(error: unknown): boolean {
     "pod_not_ready",
     "copy_failed",
     "preview_forward_exited",
+    "browser_probe_failed",
   ].includes(error.code);
 }
 
 /**
- * Real verification: copy the canonical workspace into a disposable pod,
+ * Real verification: copy the canonical workspace into a fresh sandbox,
  * install/build/test with project scripts only, probe the preview in a
  * browser, and persist bounded evidence. Never claims a command ran when the
  * sandbox was unavailable.
@@ -217,13 +217,12 @@ export async function runSandboxVerification(
     snapshot: { fileCount: snapshot.length, hash },
   };
 
-  const adapter = getSandboxAdapter();
-  const availability = await adapter.available();
-  if (!availability.available) {
+  const { adapter, reason: unavailable } = await selectSandbox();
+  if (!adapter) {
     return finishBlocked(
       projectId,
       { ...options, reportId },
-      availability.reason ?? "Sandbox unavailable",
+      unavailable,
       steps,
       evidence,
       hash,
@@ -270,8 +269,7 @@ export async function runSandboxVerification(
     sandbox = await adapter.create({ runId: reportId, sourceDir: staging });
     evidence.sandbox = {
       kind: adapter.kind,
-      namespace: sandbox.namespace,
-      pod: sandbox.podName,
+      ...sandbox.details,
     };
 
     const install = await runStep({
@@ -289,7 +287,10 @@ export async function runSandboxVerification(
     });
     steps.push(install);
 
-    if (plan.build) {
+    // Later steps would only repeat the same failure in a noisier way.
+    if (install.status !== "passed") {
+      steps.push(notRun("build", "install"));
+    } else if (plan.build) {
       steps.push(
         await runStep({
           sandbox,
@@ -311,7 +312,9 @@ export async function runSandboxVerification(
       });
     }
 
-    if (plan.test) {
+    if (install.status !== "passed") {
+      steps.push(notRun("test", "install"));
+    } else if (plan.test) {
       steps.push(
         await runStep({
           sandbox,
@@ -333,7 +336,14 @@ export async function runSandboxVerification(
       });
     }
 
-    if (plan.preview) {
+    const broken = steps.find(
+      (step) =>
+        step.name !== "test" &&
+        (step.status === "failed" || step.status === "timed_out"),
+    );
+    if (broken) {
+      steps.push(notRun("preview", broken.name));
+    } else if (plan.preview) {
       const previewStartedAt = Date.now();
       try {
         preview = await sandbox.startPreview(
@@ -372,22 +382,31 @@ export async function runSandboxVerification(
           timeoutMs: intFromEnv("SANDBOX_BROWSER_TIMEOUT_MS", 45_000),
         });
         evidence.browser = browser;
-        const browserFailed =
-          browser.available && (browser.httpStatus ?? 0) >= 500;
+        // Not knowing is not passing: block instead of skipping the check.
+        if (browser.probeError) {
+          throw new SandboxError(
+            "browser_probe_failed",
+            `The browser check could not run: ${browser.probeError}`,
+          );
+        }
+        const problems = browserProblems(browser);
         steps.push({
           name: "browser",
           command: null,
           status: !browser.available
             ? "skipped"
-            : browserFailed
+            : problems.length > 0
               ? "failed"
               : "passed",
-          exitCode: !browser.available ? null : browserFailed ? 1 : 0,
+          exitCode: !browser.available ? null : problems.length > 0 ? 1 : 0,
           durationMs: browser.durationMs,
           output: browser.available
-            ? `${browser.screenshotUrl ?? "no screenshot"} title=${browser.title ?? ""}`
+            ? [
+                ...problems,
+                `${browser.screenshotUrl ?? "no screenshot"} title=${browser.title ?? ""}`,
+              ].join("\n")
             : (browser.reason ?? "Browser evidence unavailable"),
-          required: false,
+          required: browser.available,
         });
       }
     } else {

@@ -9,6 +9,7 @@ export const KNOWN_TOOL_NAMES = [
   "edit_file",
   "read_file",
   "delete_file",
+  "run_check",
   "mark_complete",
 ] as const;
 

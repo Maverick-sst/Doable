@@ -11,6 +11,7 @@ import {
   readProjectFile,
   updateProjectFile,
 } from "@/src/runtime/files";
+import { PROJECT_CHECKS, runProjectCheck } from "@/src/runtime/checks";
 import {
   executeGitHubReadTool,
   isGitHubReadTool,
@@ -26,6 +27,8 @@ const EditFileArgs = z.object({
   old_str: z.string().max(2_000_000),
   new_str: ContentSchema,
 });
+
+const RunCheckArgs = z.object({ check: z.enum(PROJECT_CHECKS) });
 
 const PathArgs = z.object({ path: PathSchema });
 
@@ -154,8 +157,9 @@ export async function executeToolWithAudit(
   });
 
   const githubTool = isGitHubReadTool(toolName);
-  // Stored results are truncated, so a repeated read must read again.
-  const readOnly = githubTool || toolName === "read_file";
+  // Stored results are truncated, and these change nothing: run them again.
+  const readOnly =
+    githubTool || toolName === "read_file" || toolName === "run_check";
   const replayedSuccess = previous?.status === "SUCCEEDED" && readOnly;
 
   if (previous?.status === "SUCCEEDED" && !readOnly) {
@@ -291,6 +295,24 @@ async function dispatchTool(input: {
       const parsed = parseArgs(PathArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
       return builtinResult(toolName, await deleteFile(parsed.path, projectId));
+    }
+    case "run_check": {
+      const parsed = parseArgs(RunCheckArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      const content = await runProjectCheck({
+        projectId,
+        runId: executionId,
+        check: parsed.check,
+      });
+      const result = builtinResult(toolName, content);
+      return {
+        ...result,
+        audit: {
+          ...result.audit,
+          check: parsed.check,
+          passed: content.startsWith(`${parsed.check}: PASSED`),
+        },
+      };
     }
     case "mark_complete": {
       const parsed = parseArgs(MarkCompleteArgs, args);

@@ -178,6 +178,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
       "edit_file",
       "read_file",
       "delete_file",
+      "run_check",
       "mark_complete",
     ];
     for (const agentType of [

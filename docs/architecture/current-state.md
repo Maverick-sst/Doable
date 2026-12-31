@@ -289,6 +289,10 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
 
 ## Sandbox verification and bounded repair (D8/D9, 2026-10-27)
 
+- 2026-12-31: `selectSandbox()` chooses Kubernetes when reachable, else the
+  bubblewrap adapter in `local.ts`. `src/runtime/checks` serves the `run_check`
+  tool with one sandbox per run. `scripts/verify-sandbox.ts` attacks the local
+  sandbox and runs three fixtures through verify and repair.
 - `src/runtime/sandbox` is the only sandbox seam. `SandboxAdapter.available()`
   reports a missing `kubectl`, unreachable cluster, or `SANDBOX_ENABLED=false`;
   the Kubernetes adapter otherwise creates one namespace and pod per report id.
@@ -341,12 +345,10 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
 - Real Ollama/OpenRouter model quality and latency.
 - Browser-level E2E (the API golden path is verified; the UI is built but not
   driven by Playwright yet).
-- Worker-restart-during-activity drill.
 - Durable cache behavior against a real Postgres and under multi-process
   workers; unit tests and the drill use the in-memory adapter.
-- The sandbox image build and a live verify → repair → re-verify run. The
-  code, migration, worker registration, and unit/build checks pass, but no
-  live cluster report is claimed yet.
+- The Kubernetes sandbox on a live cluster. Verify → repair → re-verify is
+  proven on the local adapter only.
 - Desktop packaging and REA/Alan feature-gap evidence.
 
 These are the next verification gates; do not claim them until they run.
@@ -354,7 +356,7 @@ These are the next verification gates; do not claim them until they run.
 ## Known remaining work
 
 - Integration and Temporal test suites.
-- Live sandbox end-to-end drill (image build, Calico egress proof, preview,
+- Live Kubernetes sandbox drill (image build, Calico egress proof, preview,
   screenshot, bounded repair) on the Vite fixture.
 - Vision-driven repair: screenshot bytes are captured, but model messages are
   text-only, so repair currently reasons from console/DOM/text evidence.

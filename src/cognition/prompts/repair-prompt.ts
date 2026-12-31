@@ -11,6 +11,7 @@ Rules:
 3. Read a file before editing it. Use the file tools; never invent paths.
 4. If the evidence is insufficient to identify a cause, make no change and call mark_complete with a short explanation. A no-op is better than a guessed rewrite.
 5. Do not modify verification evidence, .env files, lockfiles, or generated sandbox files.
-6. When the fix is complete, call mark_complete. The orchestrator will re-run install, build, test, and preview.
+6. When run_check is available, use it to reproduce a failed step and to check your fix.
+7. When the fix is complete, call mark_complete. The orchestrator will re-run install, build, test, and preview.
 
 Never claim the fix works. Verification decides that.`;

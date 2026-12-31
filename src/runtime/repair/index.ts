@@ -4,6 +4,7 @@ import { executeNode } from "@/src/cognition/node-executor";
 import type { NodeConfig } from "@/src/cognition/types/node-config";
 import { AGENT_DEFINITIONS } from "@/src/hcr/agent-config";
 import { readWorkspaceSnapshot, listWorkspaceFiles } from "@/src/runtime/workspace";
+import { releaseCheckSandbox } from "@/src/runtime/checks";
 import { snapshotHash } from "@/src/runtime/verification/runner";
 import {
   completeExecution,
@@ -227,6 +228,7 @@ export async function runRepair(input: RepairRunInput): Promise<RepairRunResult>
       ? "Repair stopped on its iteration budget"
       : "Repair node completed";
   } catch {
+    await releaseCheckSandbox(created.executionId);
     await failExecution({
       projectId: input.projectId,
       workflowId: created.workflowId,
@@ -257,6 +259,8 @@ export async function runRepair(input: RepairRunInput): Promise<RepairRunResult>
       summary,
     };
   }
+
+  await releaseCheckSandbox(created.executionId);
 
   const after = await readWorkspaceSnapshot(input.projectId);
   const afterHash = snapshotHash(after);

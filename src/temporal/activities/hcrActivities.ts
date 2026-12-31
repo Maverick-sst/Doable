@@ -3,6 +3,7 @@ import { NodeStatus, NodeType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AGENT_REGISTRY } from "@/src/cognition/agent-registry";
 import { executeNode } from "@/src/cognition/node-executor";
+import { releaseCheckSandbox } from "@/src/runtime/checks";
 import { clearTurns } from "@/src/runtime/turns";
 import { nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
 import {
@@ -481,6 +482,8 @@ export async function finalizeHcrSlice(
       })
     : await completeExecution({ projectId, workflowId, executionId });
 
+  await releaseCheckSandbox(executionId);
+
   // Background curation is independent of build success. A failure to start
   // (e.g. Temporal unavailable) must not fail the finalized build.
   try {
@@ -540,6 +543,7 @@ export async function markHcrFailed(
     code: "unknown",
   });
   await clearTurns(nodeId);
+  await releaseCheckSandbox(executionId);
 
   return {
     doableExecutionId: executionId,
