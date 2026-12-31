@@ -90,13 +90,16 @@ repaired, and pass; a healthy fixture passes first time. **Met** on the local
 bubblewrap adapter by `scripts/verify-sandbox.ts`. The Kubernetes adapter was
 changed to match but has not run on a cluster.
 
-### P3 — Separate QA (feature list)
+### P3 — Separate QA (feature list) — delivered 2026-12-31
 - Turn PRD acceptance criteria into a stored feature list; all start `failing`.
 - A QA agent that did not write the code drives the preview and records
   evidence per criterion. Only QA may mark one `passing`.
 - Failures feed the existing bounded repair loop.
 
 **Accept:** a seeded broken feature is caught; engineers cannot change status.
+**Met** with the mock model by `scripts/verify-qa.ts`: a button that does nothing
+passes every other check, QA fails it, repair fixes it, QA confirms. Only
+must-have criteria decide the verdict; an unchecked one blocks it.
 
 ### P4 — Iteration (G2)
 - A follow-up request runs a CHANGE_PLANNER that reads the file tree and prior

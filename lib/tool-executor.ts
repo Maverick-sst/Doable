@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NodeStatus, Prisma } from "@prisma/client";
+import { NodeStatus, NodeType, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "./prisma";
 import { ContentSchema, PathSchema } from "@/src/shared/validations/file";
@@ -11,7 +11,9 @@ import {
   readProjectFile,
   updateProjectFile,
 } from "@/src/runtime/files";
+import { CRITERION_OUTCOMES } from "@/src/runtime/acceptance";
 import { PROJECT_CHECKS, runProjectCheck } from "@/src/runtime/checks";
+import { qaAct, qaOpen, qaRecord, uncheckedLabels } from "@/src/runtime/qa/session";
 import {
   executeGitHubReadTool,
   isGitHubReadTool,
@@ -29,6 +31,22 @@ const EditFileArgs = z.object({
 });
 
 const RunCheckArgs = z.object({ check: z.enum(PROJECT_CHECKS) });
+
+const BrowserOpenArgs = z.object({
+  path: z.string().min(1).max(2_000).startsWith("/"),
+});
+
+const BrowserActArgs = z.object({
+  action: z.enum(["click", "fill", "select", "press"]),
+  control: z.coerce.number().int().min(1).max(1_000),
+  value: z.string().max(5_000).optional(),
+});
+
+const RecordResultArgs = z.object({
+  criterion: z.string().min(2).max(10),
+  outcome: z.enum(CRITERION_OUTCOMES),
+  observed: z.string().trim().min(10).max(4_000),
+});
 
 const PathArgs = z.object({ path: PathSchema });
 
@@ -314,6 +332,21 @@ async function dispatchTool(input: {
         },
       };
     }
+    case "browser_open": {
+      const parsed = parseArgs(BrowserOpenArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(toolName, await qaOpen(executionId, parsed.path));
+    }
+    case "browser_act": {
+      const parsed = parseArgs(BrowserActArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(toolName, await qaAct(executionId, parsed));
+    }
+    case "record_result": {
+      const parsed = parseArgs(RecordResultArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(toolName, await qaRecord(executionId, nodeId, parsed));
+    }
     case "mark_complete": {
       const parsed = parseArgs(MarkCompleteArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
@@ -420,10 +453,23 @@ async function markComplete(
   executionId: string,
   nodeId: string,
 ): Promise<string> {
-  await prisma.projectMemory.update({
-    where: { projectId },
-    data: { summary },
+  const { type } = await prisma.node.findUniqueOrThrow({
+    where: { id: nodeId },
+    select: { type: true },
   });
+  if (type === NodeType.QA) {
+    const unchecked = await uncheckedLabels(projectId);
+    if (unchecked.length > 0) {
+      return `Error: record a result for ${unchecked.join(", ")} first`;
+    }
+  }
+  // The summary describes what was built, not the last check or fix.
+  if (type !== NodeType.QA && type !== NodeType.REPAIR) {
+    await prisma.projectMemory.update({
+      where: { projectId },
+      data: { summary },
+    });
+  }
 
   const changed = await prisma.node.updateMany({
     where: { id: nodeId, status: { not: NodeStatus.COMPLETED } },

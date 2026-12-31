@@ -105,6 +105,16 @@ const CONTEXT_CONTRACTS: NodeContextContract[] = [
       includeMessageHistory: false,
     },
   },
+  {
+    // QA judges the running app, so it is not shown the plan or the source.
+    nodeType: NodeType.QA,
+    context: {
+      consumedArtifactTypes: [],
+      includeFileTree: false,
+      includeVectorSearch: false,
+      includeMessageHistory: false,
+    },
+  },
 ];
 
 function buildNodeConfig({
@@ -121,7 +131,7 @@ function buildNodeConfig({
       ...context,
       consumedArtifactTypes: [...context.consumedArtifactTypes],
     },
-    usesFileTools: agent.toolPolicy.eligibleTools.length > 0,
+    usesFileTools: agent.capabilities.includes("filesystem-access"),
     maxIterations: agent.executionPolicy.maxIterations,
     outputMode: agent.outputContract.mode,
   };

@@ -434,7 +434,7 @@ export async function executeNode(
     } catch {
       githubEnabled = false;
     }
-    if (githubEnabled) {
+    if (githubEnabled && nodeConfig.usesFileTools) {
       effectiveConfig = {
         ...agentConfig,
         toolPolicy: {
@@ -551,6 +551,7 @@ export async function executeNode(
   } else {
     const budget = resolveNodeBudget(nodeConfig.outputMode);
     const maxIterations = nodeConfig.maxIterations || budget.maxIterations;
+    const wallClockMs = nodeConfig.wallClockMs ?? budget.wallClockMs;
 
     const promptEmbedding = await resolvePromptEmbedding({
       prompt,
@@ -585,7 +586,7 @@ export async function executeNode(
       saveTurn: (turn) => saveTurn(nodeId, turn),
       tools: availableTools,
       maxIterations,
-      wallClockMs: budget.wallClockMs,
+      wallClockMs,
       model: createModelAdapter({
         executionId,
         nodeId,
@@ -618,6 +619,9 @@ export async function executeNode(
               nodeId,
               iteration,
             );
+            if (result.audit.status === "error") {
+              return { content: result.content };
+            }
             await handleToolCompletion(executionId, nodeId, {
               tool: "mark_complete",
               audit: { ...result.audit, completesTurn: true },
@@ -662,7 +666,7 @@ export async function executeNode(
           iterations: outcome.iterations,
           maxIterations,
           elapsedMs: outcome.elapsedMs,
-          wallClockMs: budget.wallClockMs,
+          wallClockMs,
           reason: outcome.reason,
         },
       );

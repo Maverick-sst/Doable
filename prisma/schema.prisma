@@ -173,6 +173,7 @@ model Project {
   derivedCache  DerivedCache[]
   githubLink    ProjectGitHubLink?
   githubPushes  GitHubPush[]
+  criteria       AcceptanceCriterion[]
 
   @@index([userId, status])
 }
@@ -432,6 +433,34 @@ model GitHubPush {
 
   @@index([projectId, createdAt])
   @@index([userId, createdAt])
+}
+
+enum CriterionStatus {
+  FAILING
+  PASSING
+}
+
+/// One acceptance criterion from the approved PRD. Only QA sets PASSING.
+model AcceptanceCriterion {
+  id           String          @id @default(cuid())
+  projectId    String
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  key          String
+  position     Int
+  feature      String          @db.Text
+  criterion    String          @db.Text
+  priority     String
+  status       CriterionStatus @default(FAILING)
+  /// pass, fail or cannot_check; null until QA has looked.
+  outcome      String?
+  observed     String?         @db.Text
+  reportId     String?
+  snapshotHash String?
+  checkedAt    DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([projectId, key])
 }
 
 model VerificationReport {

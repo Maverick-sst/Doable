@@ -25,6 +25,8 @@ export type NodeConfig = {
   usesFileTools: boolean;
   // Max iterations for the agentic loop (only relevant for file-tool nodes)
   maxIterations: number;
+  // Overrides the default wall-clock budget of the loop
+  wallClockMs?: number;
   // Whether output should be JSON (for artifact-producing nodes)
   // or freeform tool calls (for file-producing nodes)
   outputMode: "structured_json" | "tool_calls";

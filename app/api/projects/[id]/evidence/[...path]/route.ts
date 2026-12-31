@@ -5,7 +5,7 @@ import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
 import { getEvidenceDir } from "@/src/runtime/verification";
 
-const ALLOWED_FILES = new Set(["screenshot.png"]);
+const ALLOWED_FILE = /^(screenshot|criterion-\d{1,4})\.png$/;
 
 export async function GET(
   _request: Request,
@@ -20,7 +20,7 @@ export async function GET(
   }
 
   const [reportId, filename] = segments;
-  if (!ALLOWED_FILES.has(filename)) {
+  if (!ALLOWED_FILE.test(filename)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

@@ -1,5 +1,6 @@
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Browser, BrowserContext } from "playwright-core";
 
 export interface BrowserEvidence {
   available: boolean;
@@ -58,15 +59,16 @@ export async function saveEvidenceScreenshot(
   projectId: string,
   runId: string,
   buffer: Buffer,
+  fileName = "screenshot.png",
 ): Promise<{ absolutePath: string; relativePath: string; url: string }> {
   const directory = getEvidenceDir(projectId, runId);
   await mkdir(directory, { recursive: true });
-  const absolutePath = path.join(directory, "screenshot.png");
+  const absolutePath = path.join(directory, fileName);
   await writeFile(absolutePath, buffer);
   return {
     absolutePath,
-    relativePath: "screenshot.png",
-    url: `/api/projects/${projectId}/evidence/${runId}/screenshot.png`,
+    relativePath: fileName,
+    url: `/api/projects/${projectId}/evidence/${runId}/${fileName}`,
   };
 }
 
@@ -157,6 +159,82 @@ export function browserProblems(evidence: BrowserEvidence): string[] {
   return [...new Set(problems)].slice(0, 20);
 }
 
+const LAUNCH_TIMEOUT_MS = 60_000;
+const NO_CHROME_SANDBOX = /no usable sandbox|running as root without --no-sandbox/i;
+
+export interface PreviewBrowser {
+  context: BrowserContext;
+  close(): Promise<void>;
+}
+
+/**
+ * Host Chrome with a guard that keeps the untrusted page away from private
+ * networks. `stayOnPreview` also stops it from navigating to another site.
+ */
+export async function openPreviewBrowser(
+  previewUrl: string,
+  options: { stayOnPreview?: boolean } = {},
+): Promise<PreviewBrowser> {
+  const executablePath = await findChrome();
+  if (!executablePath) throw new Error("No system Chrome/Chromium found");
+  const { chromium } = await import("playwright-core");
+  const args = ["--disable-dev-shm-usage"];
+  let browser: Browser;
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      executablePath,
+      args,
+      timeout: LAUNCH_TIMEOUT_MS,
+    });
+  } catch (error) {
+    // Only where Chrome's sandbox cannot work at all. A slow start must not
+    // open an untrusted page unprotected.
+    if (!NO_CHROME_SANDBOX.test(error instanceof Error ? error.message : "")) {
+      throw error;
+    }
+    browser = await chromium.launch({
+      headless: true,
+      executablePath,
+      args: ["--no-sandbox", ...args],
+    });
+  }
+  const close = async (): Promise<void> => {
+    await browser.close().catch(() => undefined);
+  };
+
+  try {
+    const previewOrigin = new URL(previewUrl).origin;
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      ignoreHTTPSErrors: true,
+    });
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const reason = blockedRequestReason(request.url(), previewOrigin);
+      if (reason) {
+        await route.abort(
+          reason === "private_network" ? "addressunreachable" : "blockedbyclient",
+        );
+        return;
+      }
+      if (
+        options.stayOnPreview &&
+        request.isNavigationRequest() &&
+        new URL(request.url()).origin !== previewOrigin
+      ) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
+    return { context, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 /**
  * Browser probe for the live preview. The browser runs on the host because
  * the sandbox has no Chromium; requests to private networks (other than the
@@ -219,15 +297,7 @@ async function probeOnce(input: BrowserProbeInput): Promise<BrowserEvidence> {
   const started = Date.now();
   const empty = emptyEvidence();
 
-  let playwright: typeof import("playwright-core");
-  try {
-    playwright = await import("playwright-core");
-  } catch {
-    return { ...empty, reason: "playwright-core is not installed", durationMs: Date.now() - started };
-  }
-
-  const executablePath = await findChrome();
-  if (!executablePath) {
+  if (!(await findChrome())) {
     return {
       ...empty,
       reason: "No system Chrome/Chromium found for the visual probe",
@@ -235,37 +305,11 @@ async function probeOnce(input: BrowserProbeInput): Promise<BrowserEvidence> {
     };
   }
 
-  const previewOrigin = new URL(input.previewUrl).origin;
-  let browser: Awaited<ReturnType<typeof playwright.chromium.launch>> | null = null;
+  let browser: PreviewBrowser | null = null;
 
   try {
-    try {
-      browser = await playwright.chromium.launch({
-        headless: true,
-        executablePath,
-        args: ["--disable-dev-shm-usage"],
-      });
-    } catch {
-      browser = await playwright.chromium.launch({
-        headless: true,
-        executablePath,
-        args: ["--no-sandbox", "--disable-dev-shm-usage"],
-      });
-    }
-
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      ignoreHTTPSErrors: true,
-    });
-    await context.route("**/*", async (route) => {
-      const url = route.request().url();
-      const reason = blockedRequestReason(url, previewOrigin);
-      if (reason) {
-        await route.abort(reason === "private_network" ? "addressunreachable" : "blockedbyclient");
-        return;
-      }
-      await route.continue();
-    });
+    browser = await openPreviewBrowser(input.previewUrl);
+    const { context } = browser;
 
     const page = await context.newPage();
     const consoleErrors: string[] = [];
@@ -379,6 +423,6 @@ async function probeOnce(input: BrowserProbeInput): Promise<BrowserEvidence> {
       durationMs: Date.now() - started,
     };
   } finally {
-    await browser?.close().catch(() => undefined);
+    await browser?.close();
   }
 }

@@ -22,6 +22,7 @@ import {
   type BrowserEvidence,
 } from "./evidence";
 import { stageSnapshot } from "./staging";
+import { runQa } from "@/src/runtime/qa";
 
 export type VerificationStepStatus =
   | "passed"
@@ -30,7 +31,7 @@ export type VerificationStepStatus =
   | "timed_out";
 
 export interface VerificationStep {
-  name: "install" | "build" | "test" | "preview" | "browser";
+  name: "install" | "build" | "test" | "preview" | "browser" | "acceptance";
   command: string | null;
   status: VerificationStepStatus;
   exitCode: number | null;
@@ -136,6 +137,31 @@ function notRun(
   };
 }
 
+/** Null when the project has no approved criteria to check. */
+async function runAcceptance(input: {
+  projectId: string;
+  reportId: string;
+  snapshotHash: string;
+  previewUrl: string;
+}): Promise<VerificationStep | null> {
+  const started = Date.now();
+  const { userId } = await prisma.project.findUniqueOrThrow({
+    where: { id: input.projectId },
+    select: { userId: true },
+  });
+  const result = await runQa({ ...input, userId });
+  if (!result) return null;
+  return {
+    name: "acceptance",
+    command: null,
+    status: result.status === "blocked" ? "skipped" : result.status,
+    exitCode: null,
+    durationMs: Date.now() - started,
+    output: result.output,
+    required: true,
+  };
+}
+
 function resultStatus(steps: VerificationStep[]): VerificationStatus {
   const requiredFailures = steps.filter(
     (step) =>
@@ -160,6 +186,7 @@ function infraFailure(error: unknown): boolean {
     "copy_failed",
     "preview_forward_exited",
     "browser_probe_failed",
+    "acceptance_unknown",
   ].includes(error.code);
 }
 
@@ -408,6 +435,22 @@ export async function runSandboxVerification(
             : (browser.reason ?? "Browser evidence unavailable"),
           required: browser.available,
         });
+
+        const unproven = steps.some(
+          (step) => step.required && step.status !== "passed",
+        );
+        if (browser.available && !unproven) {
+          const acceptance = await runAcceptance({
+            projectId,
+            reportId,
+            snapshotHash: hash,
+            previewUrl: preview.url,
+          });
+          if (acceptance) steps.push(acceptance);
+          if (acceptance?.status === "skipped") {
+            throw new SandboxError("acceptance_unknown", acceptance.output);
+          }
+        }
       }
     } else {
       steps.push({

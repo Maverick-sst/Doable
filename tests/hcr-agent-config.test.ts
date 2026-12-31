@@ -10,6 +10,7 @@ import {
   SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENGINEER_SYSTEM_PROMPT,
+  QA_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
 } from "@/src/cognition/prompts";
 import {
@@ -40,6 +41,7 @@ const EXPECTED_AGENTS: AgentType[] = [
   "FRONTEND_ENG",
   "BACKEND_ENG",
   "REPAIR_ENG",
+  "QA_ENG",
 ];
 
 const PROMPTS: Record<AgentType, string> = {
@@ -51,6 +53,7 @@ const PROMPTS: Record<AgentType, string> = {
   FRONTEND_ENG: FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENG: BACKEND_ENGINEER_SYSTEM_PROMPT,
   REPAIR_ENG: REPAIR_ENGINEER_SYSTEM_PROMPT,
+  QA_ENG: QA_SYSTEM_PROMPT,
 };
 
 const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
@@ -62,6 +65,7 @@ const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
   FRONTEND_ENG: NodeType.FRONTEND_ENG,
   BACKEND_ENG: NodeType.BACKEND_ENG,
   REPAIR_ENG: NodeType.REPAIR,
+  QA_ENG: NodeType.QA,
 };
 
 describe("Agent catalog (§5A/§5G stable state)", () => {
@@ -172,7 +176,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
     }
   });
 
-  test("file-tool agents declare exactly the lib/tools.ts names", async () => {
+  test("file-tool agents declare exactly the file tools", async () => {
     const expected = [
       "create_file",
       "edit_file",
@@ -204,6 +208,7 @@ describe("Model policy (preferences only, no provider)", () => {
       FRONTEND_ENG: "implementation",
       BACKEND_ENG: "implementation",
       REPAIR_ENG: "implementation",
+      QA_ENG: "reasoning",
     };
     for (const agentType of EXPECTED_AGENTS) {
       const config = await agentConfigProvider.resolve({ agentType });
@@ -378,7 +383,7 @@ describe("Derived node registry (D2)", () => {
       expect(entry?.outputMode).toBe(config.outputContract.mode);
       expect(entry?.outputArtifactType).toBe(config.outputContract.artifactType);
       expect(entry?.usesFileTools).toBe(
-        config.toolPolicy.eligibleTools.length > 0,
+        config.capabilities.includes("filesystem-access"),
       );
     }
   });

@@ -122,6 +122,13 @@ type HcrState = {
   events: HcrEvent[];
 };
 
+const CRITERION_TONES = {
+  pass: { tone: "success", label: "Works" },
+  fail: { tone: "danger", label: "Broken" },
+  cannot_check: { tone: "neutral", label: "Can't check" },
+  none: { tone: "warning", label: "Not checked" },
+} as const;
+
 type VerificationStep = {
   name: string;
   status: string;
@@ -132,6 +139,16 @@ type VerificationStep = {
   required: boolean;
 };
 
+type Criterion = {
+  id: string;
+  position: number;
+  feature: string;
+  criterion: string;
+  priority: string;
+  status: "FAILING" | "PASSING";
+  outcome: "pass" | "fail" | "cannot_check" | null;
+  observed: string | null;
+};
 type Verification = {
   id: string;
   status: string;
@@ -180,6 +197,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [files, setFiles] = useState<FileMeta[]>([]);
   const [verification, setVerification] = useState<Verification | null>(null);
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [verificationAttempts, setVerificationAttempts] = useState<
     Array<{ id: string; status: string; attempt: number; createdAt: string }>
   >([]);
@@ -234,6 +252,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         const filesData = (await filesResponse.json()) as { files: FileMeta[] };
         const verificationData = (await verificationResponse.json()) as {
           verification: Verification | null;
+          criteria?: Criterion[];
           attempts?: Array<{
             id: string;
             status: string;
@@ -248,6 +267,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         setArtifacts(artifactsData.artifacts ?? []);
         setFiles(filesData.files ?? []);
         setVerification(verificationData.verification ?? null);
+        setCriteria(verificationData.criteria ?? []);
         setVerificationAttempts(verificationData.attempts ?? []);
         setError(null);
       } catch (cause) {
@@ -289,6 +309,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           if (!response.ok) return;
           const data = (await response.json()) as {
             verification: Verification | null;
+            criteria?: Criterion[];
             attempts?: Array<{
               id: string;
               status: string;
@@ -297,6 +318,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             }>;
           };
           setVerification(data.verification ?? null);
+          setCriteria(data.criteria ?? []);
           setVerificationAttempts(data.attempts ?? []);
         } catch {
           // Keep the last known state; the next poll retries.
@@ -937,6 +959,37 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                 )}
               </CardBody>
             </Card>
+
+            {criteria.length > 0 ? (
+              <Card>
+                <CardHeader
+                  title="Acceptance criteria"
+                  description={`${criteria.filter((item) => item.status === "PASSING").length} of ${criteria.length} confirmed by QA in a browser.`}
+                />
+                <CardBody>
+                  <ul className="space-y-3 text-xs">
+                    {criteria.map((item) => (
+                      <li key={item.id} className="space-y-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-ink">
+                            {item.criterion}
+                            <span className="block text-[10px] text-muted">
+                              {item.feature} · {item.priority}
+                            </span>
+                          </span>
+                          <Badge tone={CRITERION_TONES[item.outcome ?? "none"].tone}>
+                            {CRITERION_TONES[item.outcome ?? "none"].label}
+                          </Badge>
+                        </div>
+                        {item.observed && item.outcome !== "pass" ? (
+                          <p className="text-[11px] text-muted">{item.observed}</p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </CardBody>
+              </Card>
+            ) : null}
 
             {verification && (verification.previewUrl || screenshotUrl) ? (
               <Card>

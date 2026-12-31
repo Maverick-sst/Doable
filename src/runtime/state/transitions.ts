@@ -170,6 +170,46 @@ export async function completeExecution(input: ExecutionIdentity) {
 }
 
 /**
+ * Ends a run that inspects or patches an existing build, such as QA or
+ * repair. It never touches the project: a failed check is not a failed build.
+ */
+export async function finishSideExecution(input: {
+  workflowId: string;
+  executionId: string;
+  nodeId?: string;
+  outcome: "COMPLETED" | "PARTIAL" | "FAILED";
+}): Promise<void> {
+  const failed = input.outcome === "FAILED";
+  await prisma.$transaction(async (tx) => {
+    const execution = await tx.execution.updateMany({
+      where: {
+        id: input.executionId,
+        status: { in: [ExecutionStatus.CREATED, ExecutionStatus.RUNNING] },
+      },
+      data: { status: ExecutionStatus[input.outcome], finishedAt: new Date() },
+    });
+    if (execution.count === 0) return;
+    await tx.workflow.update({
+      where: { id: input.workflowId },
+      data: { status: failed ? WorkflowStatus.FAILED : WorkflowStatus.COMPLETED },
+    });
+    if (failed && input.nodeId) {
+      await tx.node.update({
+        where: { id: input.nodeId },
+        data: { status: NodeStatus.FAILED, finishedAt: new Date() },
+      });
+    }
+    await tx.runtimeEvent.create({
+      data: {
+        executionId: input.executionId,
+        type: `execution.${input.outcome.toLowerCase()}`,
+        payload: { executionId: input.executionId },
+      },
+    });
+  });
+}
+
+/**
  * Partial completion: the attempt ran but one or more nodes stopped on a
  * budget. The work produced is kept and stays inspectable, and the project
  * is marked INCOMPLETE so the user can resume or iterate. It is never

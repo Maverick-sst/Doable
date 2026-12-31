@@ -92,6 +92,66 @@ export const tools = [
   {
     type: "function",
     function: {
+      name: "browser_open",
+      description: "Open a path of the running app and describe the page.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          path: { type: "string", description: 'Path in the app, such as "/"' },
+        },
+        required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "browser_act",
+      description:
+        "Use one numbered control on the current page, then describe the page again.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: { type: "string", enum: ["click", "fill", "select", "press"] },
+          control: {
+            type: "integer",
+            description: "Number of the control in the latest page description",
+          },
+          value: {
+            type: "string",
+            description:
+              "Text to fill, option label to select, or key to press, such as Enter",
+          },
+        },
+        required: ["action", "control"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "record_result",
+      description: "Store the result for one acceptance criterion.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          criterion: { type: "string", description: "Criterion id, such as C1" },
+          outcome: { type: "string", enum: ["pass", "fail", "cannot_check"] },
+          observed: {
+            type: "string",
+            description: "What you did, what you expected and what happened",
+          },
+        },
+        required: ["criterion", "outcome", "observed"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "mark_complete",
       description:
         "Call ONLY when the assigned work is fully complete and the project is runnable.",

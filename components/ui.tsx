@@ -135,7 +135,7 @@ export function statusTone(status: string): Tone {
   if (["FAILED", "CANCELLED", "TIMED_OUT", "BLOCKED"].includes(status))
     return "danger";
   if (["RUNNING", "IN_PROGRESS", "CREATED"].includes(status)) return "info";
-  if (["PENDING", "DISCOVERY", "QUEUED", "PAUSED"].includes(status))
+  if (["PENDING", "DISCOVERY", "QUEUED", "PAUSED", "INCOMPLETE", "PARTIAL"].includes(status))
     return "warning";
   return "neutral";
 }

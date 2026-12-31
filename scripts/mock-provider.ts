@@ -181,6 +181,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Frontend Engineer")) return "FRONTEND";
   if (system.includes("Senior Backend Engineer")) return "BACKEND";
   if (system.includes("Senior Repair Engineer")) return "REPAIR";
+  if (system.includes("You are a QA Engineer")) return "QA";
   return "UNKNOWN";
 }
 
@@ -315,17 +316,56 @@ function chatResponse(messages: Message[]) {
     };
   }
 
-  // Fixes the sandbox drill's fixtures: rewrite, check, finish.
-  if (kind === "REPAIR") {
+  // Uses the QA drill's Clicker app and reports what it really saw.
+  if (kind === "QA") {
+    const seen = messages
+      .filter((message) => message.role === "tool")
+      .map((message) => message.content ?? "");
+    const add = /\[(\d+)\] button "Add"/.exec(seen.at(-1) ?? "")?.[1] ?? "1";
+    const counted = seen.some((text) => text.includes("Count: 1"));
+    const record = (criterion: string, outcome: string, observed: string) => ({
+      name: "record_result",
+      arguments: JSON.stringify({ criterion, outcome, observed }),
+    });
     const steps = [
+      { name: "browser_open", arguments: JSON.stringify({ path: "/" }) },
       {
-        name: "edit_file",
-        arguments: JSON.stringify({
-          path: "src/main.ts",
-          old_str: "",
-          new_str: 'document.body.innerHTML = "<h1>Repaired</h1>";\n',
-        }),
+        name: "browser_act",
+        arguments: JSON.stringify({ action: "click", control: Number(add) }),
       },
+      // Finishing early must be refused.
+      { name: "mark_complete", arguments: JSON.stringify({ summary: "Done" }) },
+      record("C1", "pass", "The page heading reads Clicker"),
+      record(
+        "C2",
+        counted ? "pass" : "fail",
+        `Clicked Add, expected Count: 1, the count ${counted ? "rose" : "stayed at 0"}`,
+      ),
+      record("C3", "cannot_check", "Server logs are not visible in a browser"),
+      { name: "mark_complete", arguments: JSON.stringify({ summary: "Checked" }) },
+    ];
+    const step = steps[Math.min(toolResults, steps.length - 1)];
+    return { message: { content: "", tool_calls: [{ function: step }] } };
+  }
+
+  // Fixes the drills' fixtures: rewrite, check, finish.
+  if (kind === "REPAIR") {
+    const clicker = messages.some((message) =>
+      message.content?.includes("Clicked Add"),
+    );
+    const fix = clicker
+      ? {
+          path: "public/app.js",
+          new_str:
+            "let count = 0;\ndocument.querySelector('button').onclick = () => {\n" +
+            "  count += 1;\n  document.querySelector('#count').textContent = `Count: ${count}`;\n};\n",
+        }
+      : {
+          path: "src/main.ts",
+          new_str: 'document.body.innerHTML = "<h1>Repaired</h1>";\n',
+        };
+    const steps = [
+      { name: "edit_file", arguments: JSON.stringify({ ...fix, old_str: "" }) },
       { name: "run_check", arguments: JSON.stringify({ check: "build" }) },
       { name: "mark_complete", arguments: JSON.stringify({ summary: "Repaired" }) },
     ];

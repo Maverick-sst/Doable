@@ -204,6 +204,11 @@ kindnet and other non-enforcing CNIs are not sufficient. If `kubectl`, the
 cluster, or the image is unavailable, verification returns an honest `BLOCKED`
 report instead of claiming success.
 
+When the app opens cleanly, a separate QA agent uses it in the browser and
+records a result for every acceptance criterion in the approved PRD. Criteria
+start as failing and only QA can mark one passing; engineers do not have the
+tool. A failed must-have fails the check and goes to repair.
+
 Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
 default 2). Only a fresh `PASSED` report marks the workspace verified.
 
