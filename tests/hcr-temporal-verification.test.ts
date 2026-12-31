@@ -12,9 +12,8 @@ import {
 } from "@/src/runtime/budgets";
 
 // Agent 04 offline equivalence suite: pure contract/cognition checks only.
-// No DB, no Temporal server, no Docker. Runtime scenarios (happy path, retry,
-// terminal failure, worker restart, pilot regression) are user-executed per
-// d-2/hcr/HCR_TEMPORAL_VERIFICATION.md and recorded there.
+// No DB, no Temporal server, no Docker. The drills in scripts/ cover the
+// runtime scenarios.
 
 const identity = {
   workflowId: "wf-1",

@@ -1,0 +1,96 @@
+# Using Doable
+
+How the main features behave, and what to check when one does not work.
+
+## Sandbox and checks
+
+The workspace check runs in a disposable sandbox: install, build, tests, preview
+server, and a browser probe. Commands come only from `package.json` and
+lockfiles, never from model output. The browser step fails on uncaught errors, a
+blank page, an HTTP error page, or missing scripts and styles.
+
+`SANDBOX_ADAPTER` picks the sandbox. `auto` (default) uses a reachable cluster,
+else the local one.
+
+| Adapter | Needs | Isolation |
+|---|---|---|
+| `local` | Linux and `bwrap` | Own namespaces, no network except HTTPS to package registries, memory/CPU limits through systemd. Shares the host kernel; disk use is not capped. |
+| `kubernetes` | Cluster and image | Pod with default-deny network policy and disk limits. |
+
+Agents call the same sandbox through the `run_check` tool (`install`, `build` or
+`test`) before they finish. It is hidden from them when no sandbox can run.
+
+For the Kubernetes adapter, build the image:
+
+```bash
+docker build -f docker/sandbox/Dockerfile -t doable-sandbox:latest .
+minikube image load doable-sandbox:latest
+```
+
+For a Docker-backed minikube:
+
+```bash
+eval "$(minikube docker-env)"
+docker build -f docker/sandbox/Dockerfile -t doable-sandbox:latest .
+```
+
+Verification only uses the context named by `SANDBOX_KUBE_CONTEXT` (default
+`minikube`), never kubectl's current context. Remote clusters are refused unless
+`SANDBOX_ALLOW_REMOTE_CLUSTER=true`.
+
+Set `SANDBOX_IMAGE` for another tag. The cluster must enforce NetworkPolicy;
+kindnet and other non-enforcing CNIs are not sufficient. If `kubectl`, the
+cluster, or the image is unavailable, verification returns an honest `BLOCKED`
+report instead of claiming success.
+
+When the app opens cleanly, a separate QA agent uses it in the browser and
+records a result for every acceptance criterion in the approved PRD. Criteria
+start as failing and only QA can mark one passing; engineers do not have the
+tool. A failed must-have fails the check and goes to repair.
+
+Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
+default 2). Only a fresh `PASSED` report marks the workspace verified.
+
+## Changing a finished app
+
+Once a build has finished, a new prompt is a change. A change planner reads the
+source and the acceptance criteria, then only the engineers with a task run.
+They can edit the existing files the plan names and add new ones; everything
+else is read-only. QA then rechecks all criteria, including the ones the change
+added. A change cannot start while a check or repair is running.
+
+## Deploying
+
+The Deploy tab puts a version that passed verification live on this machine at
+a fixed `http://127.0.0.1:<port>/` address. Approval covers the exact files you
+see. A new version is built and checked next to the live one and takes over only
+when it works. The last three versions can be restored without a rebuild.
+
+If a deployment fails, a deployer agent reads the log. It corrects deployment
+settings itself; for a fault in the code it explains the cause and offers a
+change request. Deployed apps keep running when the worker stops and are started
+again after a reboot, once the worker runs. They have no internet access and no
+database server; files in `DATA_DIR` survive new versions. This needs Linux with
+bubblewrap and systemd user services. Other targets (Docker, Kubernetes, AWS)
+are not implemented.
+
+## Evals
+
+`bun run eval evals/notes.json` builds one app with the configured model, then
+changes it several times. Each phase is scored half on the acceptance criteria
+QA saw working in a browser, and half on code: builds the first time, passes its
+own tests, needs no repair. Scores, tokens and time go to `.doable/evals`. It
+needs a running worker and costs whatever your model costs.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Prisma client missing | `bunx prisma generate` |
+| `vector` extension error | Use `pgvector/pgvector:pg16` or install the extension. |
+| Build never starts | Worker running? Temporal reachable? Check `/settings` and Temporal UI. |
+| No eligible model | Check `MODEL_PROVIDER`, model IDs, `MODEL_LOCAL_ONLY`, and `/settings`. |
+| Semantic search skipped | Provider has no embeddings endpoint; builds continue. |
+| Verification `BLOCKED` | The report names the reason per adapter: install `bubblewrap`, or check `kubectl`, the cluster and the image. |
+| No screenshot evidence | Set `DOABLE_BROWSER_PATH` to a host Chrome/Chromium binary. |
+| GitHub push unavailable | Configure `APP_ENCRYPTION_KEY` and a token in Settings, or `GITHUB_TOKEN`. |

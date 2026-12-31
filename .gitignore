@@ -55,7 +55,6 @@ next-env.d.ts
 
 # Large binaries, PDFs, and raw evidence exports
 *.pdf
-d-*/**/temporal_ui_events/*.json
 
 # Local analysis artifacts
 /tmp/

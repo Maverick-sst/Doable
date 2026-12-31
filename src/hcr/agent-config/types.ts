@@ -40,7 +40,7 @@ export interface ToolPolicyReference {
 }
 
 /**
- * Model preferences/constraints consumed by the Model Router (D5). Expresses
+ * Model preferences/constraints consumed by the Model Router. Expresses
  * wishes, never invocation: no provider calls, no env reads, no model strings
  * bound to a vendor contract the agent catalog does not own.
  */
