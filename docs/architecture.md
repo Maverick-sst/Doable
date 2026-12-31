@@ -68,6 +68,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/runtime/sandbox` | Sandbox contract, command planning, local and Kubernetes adapters. |
 | `src/runtime/verification` | Runner, evidence, and the only manual verification start seam. |
 | `src/runtime/repair` | Bounded evidence-driven source repair. |
+| `src/runtime/timeline` | Read-only: messages, agent steps, checks and deployments as one ordered list. |
 | `src/runtime/github` | GitHub reads and atomic workspace pushes. |
 | `src/temporal/runtime` | The only build-start/cancel/retry boundary. |
 
@@ -108,7 +109,7 @@ metadata; generated workspaces under `DOABLE_HOME` are separate.
 |---|---|
 | Projects | `/api/projects`, `/api/projects/[id]` |
 | Discovery | `/api/projects/[id]/discovery`, `/api/projects/[id]/chat` |
-| Build lifecycle | `/api/projects/[id]/{status,hcr,cancel,retry}` |
+| Build lifecycle | `/api/projects/[id]/{status,timeline,hcr,cancel,retry}` |
 | Artifacts and files | `/api/projects/[id]/{artifacts,files,files/[fileId]}` |
 | Verification | `/api/projects/[id]/verifications`, `/evidence/[...path]` |
 | Export | `/api/projects/[id]/export` |

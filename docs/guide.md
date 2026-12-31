@@ -2,6 +2,27 @@
 
 How the main features behave, and what to check when one does not work.
 
+## The workspace
+
+Describe an app on the home page. With **Plan first** the agents ask what they
+need and show a plan to approve; **Build** goes ahead as soon as the plan is
+ready.
+
+A project has the conversation on the left and the app on the right:
+
+- **Preview** is the last checked version. While the agents build, it shows
+  particles; the app replaces them once it runs.
+- **Live** is the deployed version.
+- **Code** (`</>`) lists files as they are written, with an editor. Its menu opens
+  the folder in VS Code, or copies a command for
+  [px0](https://github.com/px0-ai/px0), a fast reader for large projects. Neither
+  is included.
+- **Details** holds deployments, checks, GitHub and the agents' documents.
+- The **GitHub** menu pushes the code. After a push it also opens Codespaces,
+  github.dev and the fork page.
+
+Light and dark follow your system setting.
+
 ## Sandbox and checks
 
 The workspace check runs in a disposable sandbox: install, build, tests, preview
@@ -61,7 +82,7 @@ added. A change cannot start while a check or repair is running.
 
 ## Deploying
 
-The Deploy tab puts a version that passed verification live on this machine at
+**Deploy** puts a version that passed verification live on this machine at
 a fixed `http://127.0.0.1:<port>/` address. Approval covers the exact files you
 see. A new version is built and checked next to the live one and takes over only
 when it works. The last three versions can be restored without a rebuild.
