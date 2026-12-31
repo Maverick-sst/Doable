@@ -11,9 +11,19 @@ A user goes from an idea to a deployed, working MVP, and can keep changing it.
 
 ## Reference architecture
 
-Inputs: Emergent team slides supplied by the maintainer, plus public posts by
+Inputs: the maintainer's talk material (upscaled slides, cleaned transcript,
+architecture PDF, playbook and 14-day plan), plus public posts by
 [Temporal on Emergent][1], [Emergent][2], and Anthropic ([harnesses][3],
 [harness design][4]). Slide text that was too blurred to read is not relied on.
+The maintainer's documents set the principles below; where they describe Inngest
+or a five-tool loop they predate v1.1 and the code wins.
+
+- Make the work durable, not the machine.
+- Every failure produces structured evidence before anything retries. An unknown
+  outcome is reconciled against stored state, not blindly retried.
+- "Pod running" and "HTTP 200" are necessary, not sufficient.
+- Keep the toolset small. Add an agent only when a concrete failure needs one.
+- If time slips, cut scale and polish before cutting a boundary.
 
 | Idea | Source | Doable today |
 |---|---|---|
@@ -25,11 +35,12 @@ Inputs: Emergent team slides supplied by the maintainer, plus public posts by
 | Separate evaluator uses the running app | [4] | Missing |
 | Feature list with pass/fail state | [3] | Missing |
 | Source → Build → Provision → Deploy → Verify → Publish | Slides | Missing |
-| Deployer agent hands code faults to coding agent | Slides | Missing |
-| Phased eval harness, browser + code-quality score | Slides | Missing |
+| Deployer agent reads logs and source, fixes manifests itself, hands code faults back with a root cause | Slides | Missing |
+| Evals extend one app over several phases; score is 50% browser, 50% code quality, weights per dataset | Slides | Missing |
 
-Out of scope: multi-cluster fleets, KEDA/VPA autoscaling, billing tiers and
-custom domains. They answer Emergent's scale, not a local-first product.
+Out of scope: multi-cluster fleets, KEDA/VPA autoscaling, billing tiers, custom
+domains, agent swarms, and a general tool universe. They answer Emergent's
+scale, not a local-first product.
 
 ## Confirmed gaps
 
@@ -45,21 +56,27 @@ custom domains. They answer Emergent's scale, not a local-first product.
 | G8 | Each planning agent sees only its predecessor's artifact, so requirements can be lost before PLANNER. | `agent-registry.ts` |
 | G9 | No deployment path. | no code |
 | G10 | No evals. | no code |
-| G11 | `temporal:up` publishes port 7233 and fails if another Temporal server uses it. | `docker-compose.local.yml` |
+| G11 | `temporal:up` publishes port 7233 and fails if another Temporal server uses it. The worker ignored `TEMPORAL_HOST`. | `docker-compose.local.yml`, `src/temporal/worker.ts` |
+| G12 | When both engineers stopped unfinished, resume restarted one and reported the build complete. | `resume-hcr-run.ts` |
 
 ## Phases
 
 Each phase is its own branch and PR, and lands only when its acceptance passes.
 
-### P1 — Correct build graph (G1, G4, G8)
+### P1 — Correct build graph (G1, G4, G8, G11, G12) — delivered 2026-12-31
 - Add a `SCAFFOLD` node between PLANNER and the engineers. It owns root files,
-  shared tasks and dependencies; engineers may not edit root config.
+  shared tasks and dependencies. A plan may not assign root config to an
+  engineer; the prompt allows only adding a missing dependency.
 - Give PRD_REVIEWER and PLANNER the original requirements as well.
 - Reject plans with unknown dependencies, cycles, or two owners for one file.
-- Show `INCOMPLETE` honestly, with Resume.
+- An unfinished scaffold stops the attempt; engineers do not build on it.
+- Show `INCOMPLETE` honestly, with Resume, and resume every unfinished node.
+- The worker uses the client's Temporal address; the Compose port is configurable.
 
 **Accept:** plan-validation unit tests; mock graph drill runs seven nodes in
-order; resume works at `SCAFFOLD`.
+order; resume works at `SCAFFOLD` and at both engineers. **Met with the mock
+provider.** Not yet run with a real model, so how often one needs a retry to
+satisfy the stricter plan rules is unmeasured.
 
 ### P2 — Sandbox as a tool (G5, G3)
 - `run_check(install|build|test)` for engineers. The model picks a name; commands
@@ -105,16 +122,19 @@ the previous version live.
 ### P7 — Evals and hardening (G10, G11)
 - Phased prompts on one app; score = browser checks and code quality, plus cost.
 - Extend CI (today: typecheck, unit tests, lint, build) with a Postgres service
-  and the mock-provider drills. Configurable Temporal port.
+  and the mock-provider drills.
 - Full golden path in a real browser, with a real model.
 
-## Decisions needed
+## Decisions
 
-1. **Deploy target for P6.** Recommended: the local Kubernetes cluster first,
-   behind a deploy adapter, so no account or cost is involved. A hosted target
-   can follow as a second adapter.
-2. **Docker access.** Postgres, the sandbox and every live acceptance check need
-   the Docker daemon, which needs the maintainer's password to start.
+1. **Deploy target for P6: settled by the maintainer's architecture document.**
+   Local Docker, then local Kubernetes, then ECR and EKS with the same image and
+   workflow contracts. The AWS step creates billable resources, so it needs
+   explicit approval when reached.
+2. **Docker access: still open.** The sandbox (P2 onward) needs the Docker
+   daemon, which needs the maintainer's password to start. Database and Temporal
+   drills do not: they pass on embedded Postgres (PGlite) and a separate
+   `temporal server start-dev`.
 
 [1]: https://temporal.io/resources/case-studies/emergent
 [2]: https://emergent.sh/blog/real-environments-for-ai-agents-and-why-we-bet-on-kubernetes
