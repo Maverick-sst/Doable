@@ -74,7 +74,12 @@ describe("run graph", () => {
     const nodes = [agent("f", "FRONTEND_ENG", 1, null)];
     const running = buildRunGraph(records({ active: true, nodes }));
     expect(running.nodes.filter((node) => node.agent === "FRONTEND_ENG")).toHaveLength(1);
-    expect(running.nodes.some((node) => node.agent === "BACKEND_ENG")).toBe(true);
+    // The plan had nothing for a backend engineer, or both would have started.
+    expect(running.nodes.some((node) => node.agent === "BACKEND_ENG")).toBe(false);
+    const planning = buildRunGraph(
+      records({ active: true, nodes: [agent("p", "PLANNER", 1, null)] }),
+    );
+    expect(planning.nodes.some((node) => node.agent === "BACKEND_ENG")).toBe(true);
     expect(running.nodes.at(-1)?.agent).toBe("CHECK");
     expect(buildRunGraph(records({ nodes })).nodes).toHaveLength(1);
   });

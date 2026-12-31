@@ -101,7 +101,7 @@ function approvedPrd() {
   };
 }
 
-function executionPlan() {
+function executionPlan(withServer: boolean) {
   return {
     frontendTasks: [
       {
@@ -115,7 +115,7 @@ function executionPlan() {
         acceptanceCriteria: ["Renders"],
       },
     ],
-    backendTasks: [
+    backendTasks: !withServer ? [] : [
       {
         id: "BE-001",
         title: "Create API",
@@ -140,7 +140,7 @@ function executionPlan() {
     ],
     executionOrder: [
       { phase: 1, taskIds: ["SH-001"], canParallelize: false },
-      { phase: 2, taskIds: ["FE-001", "BE-001"], canParallelize: true },
+      { phase: 2, taskIds: withServer ? ["FE-001", "BE-001"] : ["FE-001"], canParallelize: true },
     ],
     projectStructure: { rootFiles: ["package.json"], directories: ["src", "server"] },
     dependencyInstallCommands: ["npm install react"],
@@ -506,7 +506,7 @@ function chatResponse(messages: Message[], tools: Tool[] = []) {
         : kind === "PRD"
           ? approvedPrd()
           : kind === "PLANNER"
-            ? executionPlan()
+            ? executionPlan(!JSON.stringify(messages).includes("without a server"))
             : kind === "CHANGE_PLANNER"
               ? changePlan()
               : kind === "DEPLOYER"

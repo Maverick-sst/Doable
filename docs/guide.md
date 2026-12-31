@@ -150,7 +150,8 @@ add a folder with a `SKILL.md` to `$DOABLE_HOME/skills`: a `name`, a
 have for Claude Code, opencode or Codex. `SKILLS_DIRS` adds more folders.
 
 Engineers see the descriptions and load a skill, and other files in its folder,
-when a task calls for it. A skill you call by name is loaded first.
+when a task calls for it. With many skills they search the descriptions instead,
+so adding more does not slow them down. Plug-in tools work the same way. A skill you call by name is loaded first.
 
 ## Changing a finished app
 

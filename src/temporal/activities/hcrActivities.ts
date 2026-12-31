@@ -7,7 +7,7 @@ import { releaseCheckSandbox } from "@/src/runtime/checks";
 import { clearTurns } from "@/src/runtime/turns";
 import {
   adaptNodeForChange,
-  findChangeSuccessors,
+  findPlannedSuccessors,
 } from "@/src/runtime/workflows/hcr/change-run";
 import { HCR_NODE_ORDER, nextTransition } from "@/src/runtime/workflows/hcr/transition-map";
 import {
@@ -357,7 +357,7 @@ export async function createNextHcrNodes(
 
   let transition = nextTransition(completedNode);
   if (transition) {
-    const successors = await findChangeSuccessors(
+    const successors = await findPlannedSuccessors(
       identity.workflowId,
       completedNode.type,
     );

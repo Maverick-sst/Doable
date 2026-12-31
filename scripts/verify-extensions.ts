@@ -40,6 +40,7 @@ async function shortensConversation(projectId: string): Promise<void> {
 }
 
 const MANY_TOOLS = 60;
+const NO_SERVER = "Build it without a server";
 
 /** Waits for the build, then gives its frontend engineer. */
 async function engineerOf(projectId: string, executionId: string) {
@@ -112,11 +113,15 @@ async function main(): Promise<void> {
 
     await connect(MANY_TOOLS);
     const searching = await seedApprovedPlan(user.id, PROJECT_NAME);
-    const second = await startBuild({ projectId: searching, userId: user.id, prompt: "Build it" });
+    const second = await startBuild({ projectId: searching, userId: user.id, prompt: NO_SERVER });
     const { toolCalls } = await engineerOf(searching, second.executionId);
     const used = toolCalls.filter((item) => item.status === "SUCCEEDED").map((item) => item.tool);
     assert(used.includes("find_tools"), "the engineer searched among many tools");
     assert(used.includes("mcp__drill__lookup"), "and used the one that fits");
+    const backend = await prisma.node.count({
+      where: { executionId: second.executionId, type: NodeType.BACKEND_ENG },
+    });
+    assert(backend === 0, "no backend engineer ran for a plan without backend work");
     console.log("Extensions drill: PASS");
   } finally {
     await prisma.project.deleteMany({ where: { name: PROJECT_NAME } });

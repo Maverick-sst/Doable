@@ -2,6 +2,7 @@ import { ArtifactType, ExecutionStatus, NodeType, WorkflowType } from "@prisma/c
 import { prisma } from "@/lib/prisma";
 import {
   ChangePlanSchema,
+  ExecutionPlanSchema,
   type ChangePlan,
 } from "@/src/cognition/types/artifact-validators";
 import type { NodeConfig } from "@/src/cognition/types/node-config";
@@ -61,12 +62,29 @@ export function changeSuccessors(finished: NodeType, plan: ChangePlan): NodeType
   return finished === NodeType.SCAFFOLD ? engineers : [];
 }
 
-/** Successors for a change workflow, or null when this is a normal build. */
-export async function findChangeSuccessors(
+/** An app without a server needs no backend engineer to find that out. */
+async function firstBuildSuccessors(
   workflowId: string,
   finished: NodeType,
 ): Promise<NodeType[] | null> {
-  if (!(await isChangeWorkflow(workflowId))) return null;
+  if (finished !== NodeType.SCAFFOLD) return null;
+  const artifact = await prisma.artifact.findFirst({
+    where: { workflowId, type: ArtifactType.EXECUTION_PLAN },
+    orderBy: { version: "desc" },
+    select: { content: true },
+  });
+  const plan = ExecutionPlanSchema.safeParse(artifact?.content);
+  return plan.success && plan.data.backendTasks.length === 0 ? [NodeType.FRONTEND_ENG] : null;
+}
+
+/** The successors the plan asks for, or null to run the whole graph. */
+export async function findPlannedSuccessors(
+  workflowId: string,
+  finished: NodeType,
+): Promise<NodeType[] | null> {
+  if (!(await isChangeWorkflow(workflowId))) {
+    return firstBuildSuccessors(workflowId, finished);
+  }
   const plan = await loadChangePlan(workflowId);
   if (!plan) throw new Error("The change plan is missing");
   return changeSuccessors(finished, plan);

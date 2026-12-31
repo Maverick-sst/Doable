@@ -217,9 +217,10 @@ function toStages(nodes: Draft[]): Draft[][] {
 
 function expectedStages(records: RunRecords, seen: Set<string>): Draft[][] {
   if (!records.active || records.isChange) return [];
-  return BUILD_STAGES.map((stage) =>
-    stage.filter((type) => !seen.has(type)).map((type) => blank(type, "agent", type)),
-  ).filter((stage) => stage.length > 0);
+  // Both engineers start together, so one alone means the plan needs no other.
+  return BUILD_STAGES.filter((stage) => !stage.some((type) => seen.has(type))).map((stage) =>
+    stage.map((type) => blank(type, "agent", type)),
+  );
 }
 
 /**
@@ -235,13 +236,7 @@ export function buildRunGraph(records: RunRecords): RunGraph {
 
   const first = toStages(agents.filter(isBuilding));
   const seen = new Set(agents.map((node) => node.agent));
-  for (const stage of expectedStages(records, seen)) {
-    // A half-started pair of engineers is completed instead of repeated.
-    const last = first.at(-1);
-    const pairs = last?.every((node) => ENGINEERS.has(node.agent)) && ENGINEERS.has(stage[0].agent);
-    if (last && pairs) last.push(...stage);
-    else first.push(stage);
-  }
+  first.push(...expectedStages(records, seen));
 
   const second = [
     ...agents.filter((node) => !isBuilding(node)),

@@ -61,6 +61,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/cognition/node-executor.ts` | Bounded node execution; no orchestration events. |
 | `src/runtime/state` | One idempotent failure/success/cancel/retry/pause transition. |
 | `src/runtime/mcp` | The user's MCP servers: settings, connections, and what agents may call. |
+| `src/runtime/catalog` | Offers skills and plug-in tools; agents search when there are many. |
 | `src/runtime/branch` | Copies a project with its conversation, plan, criteria and files. |
 | `src/runtime/comparison` | Measures a project and its copy the same way. |
 | `src/runtime/compaction` | Puts a summary in place of older messages in what agents read. |
@@ -137,7 +138,17 @@ authenticated or local user.
   mark one passing. It cannot read or change the source.
 - **Runs survive a crash.** Every agent turn is stored, so a build continues at
   the turn that was interrupted and does not repeat tool calls.
-- **Context is budgeted.** Sources are ranked and compacted to a token limit.
+- **Edits hit one place or fail.** An edit names the text to replace. It may differ
+  in indentation, but if it fits nowhere or in several places nothing changes and
+  the agent sees what is there.
+- **Agents that go in circles stop.** Repeating a call that gives the same answer
+  earns a warning, then ends the turn. Near the last step an agent is told to
+  leave the project working.
+- **Long lists are searched, not sent.** With many skills or plug-in tools, agents
+  get a search tool in place of the list. Ranking is by words, so it needs no
+  embedding model.
+- **Context is budgeted.** Sources are ranked and compacted to a token limit. Old
+  tool answers are cleared in large steps, so providers can keep the rest cached.
   Each run records what was included, what was dropped and why.
 - **Nothing leaves the machine silently.** A remote provider that is neither
   selected nor listed as a fallback is never used, even when its key is set.
