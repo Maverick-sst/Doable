@@ -19,8 +19,11 @@ import {
   executeGitHubReadTool,
   isGitHubReadTool,
 } from "@/src/runtime/github/tools";
+import { applyEdit } from "@/src/runtime/files/edit";
+import { readPart, searchProjectFiles } from "@/src/runtime/files/search";
 import { callMcpTool, isMcpTool } from "@/src/runtime/mcp/tools";
 import { loadSkill, SKILL_TOOL } from "@/src/runtime/skills";
+import { FIND_TOOL, findTools } from "@/src/runtime/catalog";
 
 const CreateFileArgs = z.object({
   path: PathSchema,
@@ -31,6 +34,7 @@ const EditFileArgs = z.object({
   path: PathSchema,
   old_str: z.string().max(2_000_000),
   new_str: ContentSchema,
+  replace_all: z.boolean().default(false),
 });
 
 const RunCheckArgs = z.object({ check: z.enum(PROJECT_CHECKS) });
@@ -51,12 +55,23 @@ const RecordResultArgs = z.object({
   observed: z.string().trim().min(10).max(4_000),
 });
 
+const FindToolsArgs = z.object({ query: z.string().trim().min(2).max(200) });
+
 const LoadSkillArgs = z.object({
   name: z.string().min(1).max(64),
   file: z.string().min(1).max(500).optional(),
 });
 
 const PathArgs = z.object({ path: PathSchema });
+
+const ReadFileArgs = PathArgs.extend({
+  from_line: z.coerce.number().int().min(1).default(1),
+});
+
+const SearchFilesArgs = z.object({
+  query: z.string().trim().min(2).max(200),
+  folder: z.string().max(500).optional(),
+});
 
 const MarkCompleteArgs = z.object({
   summary: z.string().min(1).max(4000),
@@ -92,12 +107,14 @@ export function toolCallSubject(toolName: string, args: ToolArgs): string | null
     edit_file: text("path"),
     read_file: text("path"),
     delete_file: text("path"),
+    search_files: text("query"),
     run_check: text("check"),
     browser_open: text("path"),
     browser_act: [text("action"), text("value")].filter(Boolean).join(" "),
     record_result: [text("criterion"), text("outcome")].filter(Boolean).join(" "),
     mark_complete: text("summary"),
     [SKILL_TOOL]: text("name"),
+    [FIND_TOOL]: text("query"),
   }[toolName];
   return subject ? subject.slice(0, MAX_SUBJECT_CHARS) : null;
 }
@@ -211,8 +228,10 @@ export async function executeToolWithAudit(
   const readOnly =
     isGitHubReadTool(toolName) ||
     toolName === "read_file" ||
+    toolName === "search_files" ||
     toolName === "run_check" ||
-    toolName === SKILL_TOOL;
+    toolName === SKILL_TOOL ||
+    toolName === FIND_TOOL;
   const replayedSuccess = previous?.status === "SUCCEEDED" && readOnly;
 
   if (previous?.status === "SUCCEEDED" && !readOnly) {
@@ -334,6 +353,11 @@ async function dispatchTool(input: {
   if (isMcpTool(toolName)) return callMcpTool(toolName, args, !input.cutOff);
 
   switch (toolName) {
+    case FIND_TOOL: {
+      const parsed = parseArgs(FindToolsArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(toolName, await findTools(parsed.query));
+    }
     case SKILL_TOOL: {
       const parsed = parseArgs(LoadSkillArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
@@ -354,9 +378,20 @@ async function dispatchTool(input: {
           (await editFile(parsed, projectId)));
     }
     case "read_file": {
-      const parsed = parseArgs(PathArgs, args);
+      const parsed = parseArgs(ReadFileArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
-      return builtinResult(toolName, await readFile(parsed.path, projectId));
+      return builtinResult(
+        toolName,
+        await readFile(parsed.path, projectId, parsed.from_line),
+      );
+    }
+    case "search_files": {
+      const parsed = parseArgs(SearchFilesArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(
+        toolName,
+        await searchProjectFiles(projectId, parsed.query, parsed.folder),
+      );
     }
     case "delete_file": {
       const parsed = parseArgs(PathArgs, args);
@@ -445,10 +480,10 @@ async function createFile(
 }
 
 async function editFile(
-  args: { path: string; old_str: string; new_str: string },
+  args: z.infer<typeof EditFileArgs>,
   projectId: string,
 ): Promise<string> {
-  const { path, old_str, new_str } = args;
+  const { path, old_str, new_str, replace_all } = args;
   let existing;
   try {
     existing = await readProjectFile({ projectId, path });
@@ -463,20 +498,23 @@ async function editFile(
   if (!old_str) {
     newContent = new_str;
   } else {
-    if (!existing.content.includes(old_str)) {
-      return "Error: old_str not found in file content";
-    }
-    newContent = existing.content.replace(old_str, new_str);
+    const edited = applyEdit(existing.content, old_str, new_str, replace_all);
+    if ("error" in edited) return `Error: ${edited.error}`;
+    newContent = edited.content;
   }
 
   const updated = await updateProjectFile({ projectId, path, content: newContent });
   return `File updated successfully at path: ${updated.path}`;
 }
 
-async function readFile(path: string, projectId: string): Promise<string> {
+async function readFile(
+  path: string,
+  projectId: string,
+  fromLine: number,
+): Promise<string> {
   try {
     const file = await readProjectFile({ projectId, path });
-    return file.content;
+    return readPart(file.content, fromLine);
   } catch (error) {
     if (error instanceof FileNotFoundError) {
       return `Error: File not found at path: ${path}`;

@@ -199,6 +199,8 @@ export interface CallerContextInputs {
     scratchpad: string[];
     /** What the user added while the work was going on, oldest first. */
     steering?: string[];
+    /** For this one call; comes after everything else. */
+    notice?: string | null;
   };
   promptEmbedding: number[];
   /**

@@ -352,6 +352,20 @@ function chatResponse(messages: Message[], tools: Tool[] = []) {
       const call = { name: extra, arguments: JSON.stringify(args) };
       return { message: { content: "", tool_calls: [{ function: call }] } };
     }
+    // With many tools it has to search first, and call what the answer names.
+    const next = [
+      { name: "find_tools", arguments: JSON.stringify({ query: "look up a word" }) },
+      {
+        name: "use_tool",
+        arguments: JSON.stringify({
+          name: /Tool (mcp__\w+)/.exec(JSON.stringify(messages))?.[1],
+          arguments: { word: "hi" },
+        }),
+      },
+    ].find(
+      ({ name }) => tools.some((tool) => tool.function?.name === name) && !used.includes(name),
+    );
+    if (next) return { message: { content: "", tool_calls: [{ function: next }] } };
   }
 
   // Steering drill: create the files the user asked for while it worked.

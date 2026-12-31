@@ -1,9 +1,15 @@
-// A tiny MCP server over stdio: one tool that reads, one that writes.
+// A tiny MCP server over stdio: one tool that reads, one that writes, and as
+// many others as FIXTURE_TOOLS says.
 import { createInterface } from "node:readline";
 
 const tools = [
   { name: "lookup", description: "Look a word up", annotations: { readOnlyHint: true } },
   { name: "save", description: "Save a word" },
+  ...Array.from({ length: Number(process.env.FIXTURE_TOOLS ?? 0) }, (_, i) => ({
+    name: `other_${i}`,
+    description: `Does something else, number ${i}. ${"It is described at length. ".repeat(5)}`,
+    annotations: { readOnlyHint: true },
+  })),
 ].map((tool) => ({
   ...tool,
   inputSchema: { type: "object", properties: { word: { type: "string" } } },

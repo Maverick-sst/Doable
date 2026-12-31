@@ -8,8 +8,8 @@ import { readMcpConfig, type McpServer } from "./config";
 
 const PREFIX = "mcp__";
 const MAX_NAME = 64;
-/** All servers together: every definition is sent with every model call. */
-const MAX_TOOLS = 40;
+/** All servers together. Agents search when there are more than a few. */
+const MAX_TOOLS = 1_000;
 const MAX_SCHEMA_CHARS = 8_000;
 const MAX_DESCRIPTION_CHARS = 1_000;
 const MAX_ARGUMENT_CHARS = 100_000;

@@ -104,11 +104,13 @@ const LABELS: Record<string, string> = {
   edit_file: "Edited",
   read_file: "Viewed",
   delete_file: "Deleted",
+  search_files: "Searched for",
   run_check: "Ran check",
   browser_open: "Opened",
   browser_act: "Used the app",
   record_result: "Recorded",
   load_skill: "Used skill",
+  find_tools: "Looked for a tool:",
 };
 
 const STEP_STATUS: Record<string, TimelineStep["status"]> = {

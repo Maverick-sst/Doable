@@ -27,7 +27,8 @@ export const tools = [
     function: {
       name: "edit_file",
       description:
-        "Edit an existing file. Use old_str + new_str for precise changes. Leave old_str empty for a full rewrite.",
+        "Replace one piece of an existing file. Copy old_str from the file with enough lines to " +
+        "name one place. Leave old_str empty only to rewrite the whole file.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -41,6 +42,10 @@ export const tools = [
             type: "string",
             description: "Replacement text or entire new file content",
           },
+          replace_all: {
+            type: "boolean",
+            description: "Replace every place old_str occurs, such as for a rename",
+          },
         },
         required: ["path", "old_str", "new_str"],
       },
@@ -50,12 +55,34 @@ export const tools = [
     type: "function",
     function: {
       name: "read_file",
-      description: "Read the full content of a file before editing it.",
+      description:
+        "Read a file before editing it. A very long file comes in parts and says how to go on.",
       parameters: {
         type: "object",
         additionalProperties: false,
-        properties: { path: { type: "string" } },
+        properties: {
+          path: { type: "string" },
+          from_line: { type: "integer", description: "Line to start at, 1 by default" },
+        },
         required: ["path"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_files",
+      description:
+        "Find text in the project's files. Gives the file, line number and line. " +
+        "Upper and lower case are the same, and it is plain text, not a pattern.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: { type: "string" },
+          folder: { type: "string", description: "Only files in this folder, such as src/lib" },
+        },
+        required: ["query"],
       },
     },
   },

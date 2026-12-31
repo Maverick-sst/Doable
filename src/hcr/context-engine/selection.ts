@@ -186,6 +186,51 @@ function pruneOrphanToolResults(
 /** Tool history is compacted in blocks of this fraction of the budget. */
 const HISTORY_BLOCKS = 4;
 
+/** Shares of the context: what the newest answers keep, and one clearing step. */
+const FRESH_SHARE = 0.4;
+const CLEAR_SHARE = 0.2;
+const CLEARED = "(An old answer, removed to save space. Make the call again if you need it.)";
+/** Instructions stay in force for the whole task. */
+const KEPT_TOOLS = new Set(["load_skill"]);
+
+/**
+ * Replaces old tool answers with a note. An agent mostly needs what it read
+ * lately, and can read a file again. It happens in large steps for the reason
+ * given at `dropOldestBlocks`.
+ */
+export function clearOldAnswers(
+  entries: ToolHistoryEntry[],
+  limit: number,
+): ToolHistoryEntry[] {
+  const kept = new Set<string>();
+  for (const entry of entries) {
+    for (const call of (entry.tool_calls ?? []) as {
+      id: string;
+      function: { name: string };
+    }[]) {
+      if (KEPT_TOOLS.has(call.function.name)) kept.add(call.id);
+    }
+  }
+  const clearable = (entry: ToolHistoryEntry): boolean =>
+    entry.role === "tool" &&
+    !kept.has(entry.tool_call_id ?? "") &&
+    (entry.content ?? "").length > CLEARED.length;
+
+  const total = entries
+    .filter(clearable)
+    .reduce((sum, entry) => sum + estimateTokens(entry.content ?? ""), 0);
+  const step = Math.ceil(limit * CLEAR_SHARE);
+  const clearUpTo = Math.floor((total - limit * FRESH_SHARE) / step) * step;
+  if (clearUpTo <= 0) return entries;
+
+  let passed = 0;
+  return entries.map((entry) => {
+    if (!clearable(entry)) return entry;
+    passed += estimateTokens(entry.content ?? "");
+    return passed <= clearUpTo ? { ...entry, content: CLEARED } : entry;
+  });
+}
+
 /**
  * Drops whole blocks from the start of an oversized history. Trimming one
  * entry per turn would move the start of the request every turn and defeat
@@ -513,7 +558,7 @@ export function selectContext(input: SelectionInput): ContextSelection {
 
   // Optional: newest tool steps first, then newest conversation messages.
   const toolEntries = dropOldestBlocks(
-    input.toolHistory,
+    clearOldAnswers(input.toolHistory, meter.limit),
     meter.limit - meter.used,
     Math.ceil(meter.limit / HISTORY_BLOCKS),
   );

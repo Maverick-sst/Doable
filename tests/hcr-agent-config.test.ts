@@ -191,6 +191,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
       "create_file",
       "edit_file",
       "read_file",
+      "search_files",
       "delete_file",
       "run_check",
       "mark_complete",

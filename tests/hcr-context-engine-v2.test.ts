@@ -255,9 +255,10 @@ describe("Tool history compaction", () => {
       {
         role: "assistant" as const,
         content: null,
-        tool_calls: [{ id: `c${i}`, function: { name: "x", arguments: "{}" } }],
+        // What an agent wrote is never cleared, so these have to be dropped.
+        tool_calls: [{ id: `c${i}`, function: { name: "x", arguments: "y".repeat(400) } }],
       },
-      { role: "tool" as const, content: "y".repeat(400), tool_call_id: `c${i}` },
+      { role: "tool" as const, content: "ok", tool_call_id: `c${i}` },
     ]).flat();
   const start = (turns: number) => {
     const { toolHistory, budget } = selectContext({

@@ -231,7 +231,7 @@ describe("Tool turn", () => {
   test("denies a tool the configuration does not allow", async () => {
     const { model, calls } = queueModel([
       result({ toolCalls: [toolCall("delete_file", { path: "a" }, "c1")] }),
-      result({ content: "done" }),
+      ...Array(3).fill(result({ content: "done" })),
     ]);
     const events: AgentTurnEvent[] = [];
     const executed: string[] = [];
@@ -325,6 +325,7 @@ describe("Tool turn", () => {
           toolHistory: [...state.toolHistory],
           iteration: state.iteration,
           scratchpad: [...state.scratchpad],
+          notice: state.notice,
         });
         return [{ role: "user", content: `iteration ${state.iteration}` }];
       },
@@ -524,5 +525,81 @@ describe("Continuing after a crash", () => {
     expect([calls.length, executed.length]).toEqual([1, 1]);
     expect((await run(saved())).status).toBe("completed");
     expect(executed).toEqual(["create_file", "mark_complete"]);
+  });
+});
+
+describe("Loop safety", () => {
+  async function run(responses: ChatResult[], maxIterations = 50) {
+    const notices: (string | null)[] = [];
+    const received: Record<string, unknown>[] = [];
+    const outcome = await runAgentTurn({
+      config: configWithTools(["read_file", "edit_file", "mark_complete"]),
+      mode: "tool_calls",
+      messages: [],
+      tools: modelTools,
+      maxIterations,
+      model: queueModel(responses).model,
+      nextMessages: async ({ notice }) => {
+        notices.push(notice);
+        return [];
+      },
+      toolRunner: {
+        async execute({ name, arguments: args }) {
+          received.push(args);
+          return { content: "same", completesTurn: name === "mark_complete" };
+        },
+      },
+    });
+    return { outcome, notices, received };
+  }
+  const read = (id: number, path = "a"): ChatResult =>
+    result({ toolCalls: [toolCall("read_file", { path }, `c${id}`)] });
+
+  test("warns about a repeated call, then stops", async () => {
+    const { outcome, notices } = await run(Array.from({ length: 20 }, (_, i) => read(i)));
+    expect(outcome.status === "incomplete" && outcome.reason).toBe("repeating");
+    expect(outcome.iterations).toBe(6);
+    expect(notices[2]).toBeNull();
+    expect(notices[3]).toContain("3 times");
+  });
+
+  test("different calls in between start the count again", async () => {
+    const { notices } = await run([read(1), read(2), read(3, "b"), read(4), read(5)], 5);
+    expect(notices).toEqual([null, null, null, null, null]);
+  });
+
+  test("reminds an agent that stopped without finishing", async () => {
+    const done = result({ toolCalls: [toolCall("mark_complete", { summary: "x" }, "c")] });
+    const { outcome, notices } = await run([result({ content: "All done!" }), result({}), done]);
+    expect(outcome.status).toBe("completed");
+    expect(notices[0]).toBeNull();
+    expect(notices[1]).toContain("mark_complete");
+  });
+
+  test("says how many steps are left near the end", async () => {
+    const { notices } = await run(Array.from({ length: 7 }, (_, i) => read(i, `f${i}`)), 7);
+    expect(notices[1]).toBeNull();
+    expect(notices[2]).toContain("5 steps left");
+    expect(notices[6]).toContain("1 step left");
+  });
+
+  test("repairs arguments a small model got slightly wrong", async () => {
+    const { received } = await run(
+      [
+        result({
+          toolCalls: [
+            toolCall("edit_file", { path: "a", old_str: "true", new_str: "7", replace_all: "True" }, "c1"),
+            toolCall("read_file", { path: "a", from_line: "12" }, "c2"),
+            toolCall("read_file", { path: "a", from_line: null }, "c3"),
+          ],
+        }),
+      ],
+      1,
+    );
+    expect(received).toEqual([
+      { path: "a", old_str: "true", new_str: "7", replace_all: true },
+      { path: "a", from_line: 12 },
+      { path: "a" },
+    ]);
   });
 });
