@@ -42,6 +42,7 @@
     "@temporalio/client": "^1.24.0",
     "@temporalio/worker": "^1.24.0",
     "@temporalio/workflow": "^1.24.0",
+    "@xyflow/react": "13.1.0",
     "codemirror": "^6.0.2",
     "dotenv": "^16.6.1",
     "fflate": "^0.8.2",

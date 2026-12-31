@@ -329,3 +329,46 @@ code {
   height: 9rem;
   background: linear-gradient(transparent, var(--sky-end));
 }
+
+/* The run graph takes its colours from the theme. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-controls-button-background-color: var(--canvas);
+  --xy-controls-button-background-color-hover: var(--raised);
+  --xy-controls-button-color: var(--muted);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+}
+
+.react-flow__node:focus-visible > div {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.react-flow__node:focus-visible {
+  outline: none;
+}
+
+.react-flow .hood-handle {
+  min-width: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  background: transparent;
+}
+
+.hood-breathe {
+  animation: hood-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes hood-breathe {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hood-breathe {
+    animation: none;
+  }
+}
