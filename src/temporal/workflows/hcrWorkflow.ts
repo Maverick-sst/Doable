@@ -1,6 +1,7 @@
 import * as wf from "@temporalio/workflow";
 import type { NodeType } from "@prisma/client";
 import type {
+  HcrNodeActivityResult,
   TemporalHcrWorkflowInput,
   TemporalHcrResult,
 } from "../contracts/hcr";
@@ -94,6 +95,9 @@ const TOOL_CALL_NODES = [
   "BACKEND_ENG",
 ] as NodeType[];
 
+/** Sent when a paused build may go on. Whether it is paused lives in Postgres. */
+export const continueSignal = wf.defineSignal("continue");
+
 interface PendingNode {
   identity: DoableIdentity;
   nodeType: NodeType;
@@ -130,6 +134,31 @@ interface PendingNode {
 export async function hcrWorkflow(
   input: TemporalHcrWorkflowInput,
 ): Promise<TemporalHcrResult> {
+  let continues = 0;
+  wf.setHandler(continueSignal, () => {
+    continues += 1;
+  });
+
+  /**
+   * A paused node ends its activity, so waiting costs no worker and survives
+   * restarts. The count is taken before the run: a build continued while its
+   * node was still stopping starts again at once.
+   */
+  async function runNode(node: PendingNode): Promise<HcrNodeActivityResult> {
+    const run = TOOL_CALL_NODES.includes(node.nodeType) ? runHcrToolNode : runHcrNodeActivity;
+    for (;;) {
+      const before = continues;
+      const result = await run({
+        identity: node.identity,
+        nodeType: node.nodeType,
+        prompt: node.prompt,
+        inputArtifactId: node.inputArtifactId,
+      });
+      if (!result.held) return result;
+      await wf.condition(() => continues > before);
+    }
+  }
+
   const validated = await validateHcrContext({ identity: input.identity });
 
   const baseIdentity = input.identity;
@@ -171,15 +200,7 @@ export async function hcrWorkflow(
       const settled = await Promise.all(
         pending.map(async (node) => {
           try {
-            const result = await (TOOL_CALL_NODES.includes(node.nodeType)
-              ? runHcrToolNode
-              : runHcrNodeActivity)({
-              identity: node.identity,
-              nodeType: node.nodeType,
-              prompt: node.prompt,
-              inputArtifactId: node.inputArtifactId,
-            });
-            return { ok: true as const, node, result };
+            return { ok: true as const, node, result: await runNode(node) };
           } catch (error) {
             return { ok: false as const, node, error };
           }

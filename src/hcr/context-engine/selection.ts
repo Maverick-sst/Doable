@@ -46,6 +46,7 @@ export interface SelectionInput {
   messages: HistoryMessage[];
   toolHistory: ToolHistoryEntry[];
   scratchpad: string[];
+  steering: string[];
 }
 
 export interface ContextSelection {
@@ -607,6 +608,20 @@ export function selectContext(input: SelectionInput): ContextSelection {
   }
   if (droppedMessages > 0) {
     omit(meter, "message", droppedMessages);
+  }
+
+  // Never dropped: this is the user speaking to the agent directly.
+  for (const [index, note] of input.steering.entries()) {
+    charge(meter, estimateTokens(note), true);
+    sources.push(
+      ref({
+        kind: "message",
+        id: `steering-${index + 1}`,
+        label: `note from the user ${index + 1}`,
+        status: "available",
+        priority: "required",
+      }),
+    );
   }
 
   const scratchpadWindow = input.scratchpad.slice(-8);

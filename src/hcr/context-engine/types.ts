@@ -197,6 +197,8 @@ export interface CallerContextInputs {
     currentTask: string;
     iteration: number;
     scratchpad: string[];
+    /** What the user added while the work was going on, oldest first. */
+    steering?: string[];
   };
   promptEmbedding: number[];
   /**

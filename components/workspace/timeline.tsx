@@ -327,10 +327,19 @@ function DeployItem({ item, onOpen }: { item: Item<"deploy">; onOpen: () => void
   );
 }
 
-function UserMessage({ text }: { text: string }) {
+function UserMessage({ text, readBy = null }: { text: string; readBy?: string[] | null }) {
   return (
-    <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-accent-soft px-4 py-2.5 text-[14px] leading-6">
-      {text}
+    <div className="ml-auto w-fit max-w-[85%]">
+      <div className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-accent-soft px-4 py-2.5 text-[14px] leading-6">
+        {text}
+      </div>
+      {readBy ? (
+        <p className="mt-1 text-right text-[12px] text-faint">
+          {readBy.length > 0
+            ? `Read by ${readBy.map((agent) => agentName(agent)).join(", ")}`
+            : "Not read yet"}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -363,7 +372,7 @@ export function Timeline({
         switch (item.kind) {
           case "message":
             return item.role === "user" ? (
-              <UserMessage key={item.id} text={item.text} />
+              <UserMessage key={item.id} text={item.text} readBy={item.readBy} />
             ) : (
               <Row key={item.id}>
                 <RichText text={item.text} />

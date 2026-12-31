@@ -385,3 +385,41 @@ export async function markNodeRunning(
   });
   return result.count;
 }
+
+/**
+ * Hold or continue a build. Only the workflow row changes: the execution is
+ * still under way, and agents stop by themselves before their next model call.
+ * Returns false when the build was not in a state to change.
+ */
+export async function setExecutionPaused(
+  input: ExecutionIdentity & { paused: boolean },
+): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const workflow = await tx.workflow.updateMany({
+      where: {
+        id: input.workflowId,
+        status: input.paused
+          ? { in: [WorkflowStatus.CREATED, WorkflowStatus.QUEUED, WorkflowStatus.RUNNING] }
+          : WorkflowStatus.PAUSED,
+      },
+      data: { status: input.paused ? WorkflowStatus.PAUSED : WorkflowStatus.RUNNING },
+    });
+    if (workflow.count === 0) return false;
+    await tx.runtimeEvent.create({
+      data: {
+        executionId: input.executionId,
+        type: input.paused ? "execution.paused" : "execution.continued",
+        payload: { executionId: input.executionId },
+      },
+    });
+    return true;
+  });
+}
+
+/** Puts a held node back in line; its saved turns stay. */
+export async function parkNode(nodeId: string): Promise<void> {
+  await prisma.node.updateMany({
+    where: { id: nodeId, status: NodeStatus.RUNNING },
+    data: { status: NodeStatus.CREATED },
+  });
+}

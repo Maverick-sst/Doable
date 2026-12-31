@@ -1,4 +1,5 @@
 import { ProjectStatus } from "@prisma/client";
+import { WorkflowNotFoundError } from "@temporalio/client";
 import { prisma } from "@/lib/prisma";
 import { buildHcrWorkflowId } from "./contracts/hcr";
 import { getTemporalClient, getTemporalTaskQueue } from "./client";
@@ -15,6 +16,7 @@ import { HCR_WORKFLOW_TIMEOUT } from "@/src/runtime/budgets";
 import {
   cancelExecution,
   failExecution,
+  setExecutionPaused,
 } from "@/src/runtime/state/transitions";
 
 export class BuildStartError extends Error {
@@ -219,6 +221,47 @@ export async function cancelBuild(input: {
   });
 
   return { dbCancelled: result.transitioned, temporalCancelled };
+}
+
+interface BuildIdentity {
+  projectId: string;
+  workflowId: string;
+  executionId: string;
+}
+
+/**
+ * Holds a build before its next model call. The database is enough: agents
+ * read it, and the workflow waits once they report back.
+ */
+export async function pauseBuild(build: BuildIdentity): Promise<boolean> {
+  return setExecutionPaused({ ...build, paused: true });
+}
+
+/** Lets a paused build go on; false when it is not paused. */
+export async function continueBuild(build: BuildIdentity): Promise<boolean> {
+  if (!(await setExecutionPaused({ ...build, paused: false }))) return false;
+  try {
+    await temporalHandle(build.executionId).signal("continue");
+    return true;
+  } catch (error) {
+    if (error instanceof WorkflowNotFoundError) {
+      // Paused for longer than a workflow may live. Its work is kept, and the
+      // project offers to resume from the step it stopped at.
+      const node = await prisma.node.findFirst({
+        where: { executionId: build.executionId, status: { in: ["CREATED", "RUNNING"] } },
+        select: { id: true },
+      });
+      await failExecution({
+        ...build,
+        nodeId: node?.id,
+        reason: "The build was paused for too long",
+        code: "timeout",
+      });
+      return true;
+    }
+    await setExecutionPaused({ ...build, paused: true });
+    throw new BuildStartError("Temporal is not reachable. The build is still paused.");
+  }
 }
 
 export async function retryBuild(input: StartBuildInput): Promise<StartBuildResult> {

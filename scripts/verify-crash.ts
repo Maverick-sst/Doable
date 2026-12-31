@@ -14,12 +14,12 @@
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { ArtifactType, NodeType, ProjectStatus, WorkflowType } from "@prisma/client";
+import { NodeType, ProjectStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/src/auth";
-import { createArtifact } from "@/src/runtime/artifacts/create-artifact";
 import { startVerification } from "@/src/runtime/verification/start";
 import { startBuild } from "@/src/temporal/runtime";
+import { seedApprovedPlan } from "./fixtures/approved-plan";
 import { seedClicker } from "./fixtures/clicker";
 
 const EXTRA_TURNS = 8;
@@ -48,51 +48,6 @@ async function until<T>(
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function seedProject(userId: string): Promise<string> {
-  await prisma.project.deleteMany({ where: { name: PROJECT_NAME } });
-  const project = await prisma.project.create({
-    data: { name: PROJECT_NAME, userId, status: ProjectStatus.DISCOVERY },
-  });
-  await prisma.projectMemory.create({
-    data: {
-      projectId: project.id,
-      domain: "FULL_STACK_APPLICATION",
-      requirements: {},
-      techStack: {},
-      summary: "",
-    },
-  });
-  const workflow = await prisma.workflow.create({
-    data: { projectId: project.id, type: WorkflowType.DISCOVERY, status: "COMPLETED" },
-  });
-  const execution = await prisma.execution.create({
-    data: { workflowId: workflow.id, status: "COMPLETED" },
-  });
-  const node = await prisma.node.create({
-    data: {
-      executionId: execution.id,
-      type: NodeType.DISCOVERY,
-      status: "COMPLETED",
-      order: 1,
-    },
-  });
-  await createArtifact({
-    projectId: project.id,
-    workflowId: workflow.id,
-    executionId: execution.id,
-    nodeId: node.id,
-    type: ArtifactType.DISCOVERY_REQUIREMENT,
-    producedBy: NodeType.DISCOVERY,
-    validationStatus: "VALID",
-    content: { projectIntent: { summary: "Crash drill" } },
-  });
-  await prisma.project.update({
-    where: { id: project.id },
-    data: { status: ProjectStatus.PENDING },
-  });
-  return project.id;
-}
-
 /** A check whose build never ends, so the kill always lands inside it. */
 async function startHungCheck(userId: string): Promise<string | null> {
   if (process.env.SANDBOX_ENABLED === "false") return null;
@@ -119,7 +74,8 @@ function hungBuilds(): number {
 async function main() {
   const user = await getCurrentUser();
   assert(user, "local user exists");
-  const projectId = await seedProject(user.id);
+  await prisma.project.deleteMany({ where: { name: PROJECT_NAME } });
+  const projectId = await seedApprovedPlan(user.id, PROJECT_NAME);
 
   let worker = startWorker();
   let checkedId: string | null = null;

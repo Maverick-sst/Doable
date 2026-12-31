@@ -30,6 +30,7 @@ import type {
   MarkHcrFailedActivityInput,
   MarkHcrFailedActivityResult,
 } from "../contracts/hcr";
+import { RunCancelledError } from "@/src/runtime/control";
 import { isHcrDomainFailure } from "../contracts/hcr";
 import { startMemoryCurationWorkflow } from "../memory-client";
 import { withHeartbeat } from "./heartbeat";
@@ -299,6 +300,11 @@ export async function runHcrNodeActivity(
       }),
     );
   } catch (error) {
+    if (error instanceof RunCancelledError) {
+      await clearTurns(identity.nodeId);
+      await releaseCheckSandbox(identity.executionId);
+      throw ApplicationFailure.nonRetryable(error.message, "HcrRunCancelled");
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (isHcrDomainFailure(message)) {
       throw ApplicationFailure.nonRetryable(message, "HcrDomainFailure");
@@ -315,6 +321,7 @@ export async function runHcrNodeActivity(
     artifactId: result.artifactId,
     artifactType: nodeConfig.outputArtifactType,
     incomplete: result.incomplete,
+    held: result.held,
     nodeMigrated: true as const,
   };
 }

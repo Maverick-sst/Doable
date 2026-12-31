@@ -30,6 +30,8 @@ export interface ProjectState {
   /** Text the user just sent that the timeline does not show yet. */
   pending: string | null;
   building: boolean;
+  /** Holding, or about to: the agent at work finishes its model call first. */
+  paused: boolean;
   checking: boolean;
   deploying: boolean;
   /** The next message still shapes the plan. */
@@ -42,6 +44,7 @@ export interface ProjectState {
   approve: () => Promise<boolean>;
   resume: () => Promise<boolean>;
   stop: () => Promise<boolean>;
+  pause: (paused: boolean) => Promise<boolean>;
   check: () => Promise<boolean>;
   refresh: () => Promise<void>;
 }
@@ -156,10 +159,11 @@ export function useProject(projectId: string): ProjectState {
   const openPlan = items?.some((item) => item.kind === "plan" && !item.decided) ?? false;
   const planning = status === "DISCOVERY" || (status === "PENDING" && openPlan);
   const building = status === "IN_PROGRESS";
+  const paused = building && snapshot?.status.build?.status === "PAUSED";
   const checking = snapshot?.verification?.status === "RUNNING";
   const deploying =
     items?.some((item) => item.kind === "deploy" && item.status === "RUNNING") ?? false;
-  const active = building || checking || deploying || busy;
+  const active = (building && !paused) || checking || deploying || busy;
 
   useEffect(() => {
     // Deferred so that the effect itself never sets state.
@@ -224,6 +228,7 @@ export function useProject(projectId: string): ProjectState {
     busy,
     pending: shownPending,
     building,
+    paused,
     checking,
     deploying,
     planning,
@@ -234,11 +239,15 @@ export function useProject(projectId: string): ProjectState {
     send: async (text) => {
       if (planning) return plan(text, mode);
       setPending(text);
-      return (await post("chat", { prompt: text })) !== null;
+      const reply = building
+        ? await post("steer", { text })
+        : await post("chat", { prompt: text });
+      return reply !== null;
     },
     approve,
     resume: async () => (await post("retry")) !== null,
     stop: async () => (await post("cancel")) !== null,
+    pause: async (value) => (await post("pause", { paused: value })) !== null,
     check: async () => (await post("verifications")) !== null,
     refresh,
   };

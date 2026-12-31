@@ -161,6 +161,8 @@ export interface HcrNodeActivityResult {
    * produced so far is kept; the attempt ends PARTIAL, never COMPLETE.
    */
   incomplete: boolean;
+  /** The user paused the build. The node keeps its progress and must run again. */
+  held?: boolean;
   nodeMigrated: true;
 }
 

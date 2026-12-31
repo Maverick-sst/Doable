@@ -11,7 +11,13 @@ export interface TimelineStep {
 }
 
 export type TimelineItem = { id: string; at: string } & (
-  | { kind: "message"; role: "user" | "assistant"; text: string }
+  | {
+      kind: "message";
+      role: "user" | "assistant";
+      text: string;
+      /** Agents that read a note sent while they worked; null for the rest. */
+      readBy: string[] | null;
+    }
   | { kind: "plan"; summary: string; features: string[]; decided: boolean }
   | {
       kind: "agent";
@@ -44,6 +50,8 @@ export interface TimelineRecords {
     role: string;
     content: string;
     phase: string;
+    steer: boolean;
+    readBy: string[];
     createdAt: Date;
   }[];
   plan: { id: string; content: unknown; createdAt: Date } | null;
@@ -183,6 +191,7 @@ export function buildTimeline(records: TimelineRecords): TimelineItem[] {
       at: message.createdAt.toISOString(),
       role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
       text: message.content,
+      readBy: message.steer ? message.readBy : null,
     }));
 
   if (records.plan) {
@@ -198,7 +207,7 @@ export function buildTimeline(records: TimelineRecords): TimelineItem[] {
   }
 
   items.push(
-    ...records.nodes.filter((node) => node.status !== "CREATED").map(agentItem),
+    ...records.nodes.filter((node) => node.status !== "CREATED" || node.startedAt).map(agentItem),
     ...records.reports.map(checkItem),
     ...records.deployments.map((item) => ({
       kind: "deploy" as const,

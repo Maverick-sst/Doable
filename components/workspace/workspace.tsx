@@ -44,6 +44,7 @@ function stripText(project: ProjectState): string | null {
   const running = project.snapshot?.items.findLast(
     (item) => item.kind === "agent" && item.status === "RUNNING",
   );
+  if (project.paused) return running ? "Pausing after this step…" : null;
   if (running?.kind === "agent") {
     return `${AGENTS[running.agent]?.doing ?? "Working"}…`;
   }
@@ -57,6 +58,8 @@ function placeholder(project: ProjectState): string {
   if (project.planReady) return "Say what should be different about the plan";
   if (project.planning) return "Answer, or add what matters to you";
   if (project.canResume) return "Resume the build to continue";
+  if (project.paused) return "Say what should be different, then continue";
+  if (project.building) return "Add something while it works";
   return "Describe a change";
 }
 
@@ -210,6 +213,14 @@ export function Workspace({ projectId }: { projectId: string }) {
             </Button>
           </div>
         ) : null}
+        {project.paused ? (
+          <div className="mb-2 flex items-center gap-3 rounded-xl bg-hover px-3.5 py-2 text-[13px] text-muted">
+            <span className="min-w-0 flex-1">The build is paused. Nothing is lost.</span>
+            <Button disabled={project.busy} onClick={() => void project.pause(false)}>
+              Continue
+            </Button>
+          </div>
+        ) : null}
         {strip ? (
           <p aria-live="polite" className="mb-1.5 flex items-center gap-2 px-3 text-[13px] text-muted">
             <span className="size-1.5 animate-pulse rounded-full bg-brand" />
@@ -220,6 +231,11 @@ export function Workspace({ projectId }: { projectId: string }) {
           value={text}
           onChange={setText}
           onSubmit={() => void submit()}
+          onPause={
+            project.building && !project.paused
+              ? () => void project.pause(true)
+              : undefined
+          }
           onStop={
             project.building
               ? () => {
@@ -229,7 +245,7 @@ export function Workspace({ projectId }: { projectId: string }) {
           }
           label="Message the agents"
           placeholder={placeholder(project)}
-          disabled={!snapshot || working || project.canResume}
+          disabled={!snapshot || (working && !project.building) || project.canResume}
           busy={project.busy}
           mode={project.planning ? project.mode : undefined}
           onModeChange={project.setMode}

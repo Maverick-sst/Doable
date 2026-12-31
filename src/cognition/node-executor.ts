@@ -32,12 +32,14 @@ import {
 import type { RouteRequirements, ToolDefinition } from "@/src/providers";
 import { assertModelTokenBudget } from "@/src/runtime/model-budget";
 import { checksAvailable } from "@/src/runtime/checks";
+import { markNotesRead, mustHold, steeringNotes } from "@/src/runtime/control";
 import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
 import {
   markExecutionRunning,
   markNodeRunning,
+  parkNode,
 } from "@/src/runtime/state/transitions";
 import { resolveContextBudget, resolveNodeBudget } from "@/src/runtime/budgets";
 import { NodeConfig } from "./types/node-config";
@@ -66,6 +68,8 @@ export interface ExecuteNodeResult {
   artifactId: string | null;
   /** True when the node stopped on a budget rather than finishing cleanly. */
   incomplete: boolean;
+  /** True when the user paused the build; run the node again to continue. */
+  held: boolean;
   nodeType: NodeType;
   workflowId: string;
   executionId: string;
@@ -403,6 +407,32 @@ export async function executeNode(
 ): Promise<ExecuteNodeResult> {
   const { projectId, executionId, nodeId, prompt, nodeConfig } = input;
 
+  const result = {
+    artifactId: null as string | null,
+    incomplete: false,
+    held: false,
+    nodeType: nodeConfig.nodeType,
+    workflowId: input.workflowId,
+    executionId,
+    projectId,
+    userId: input.userId,
+    prompt,
+  };
+  if (await mustHold(executionId)) {
+    await parkNode(nodeId);
+    return { ...result, held: true };
+  }
+
+  const read = new Set<string>();
+  /** The user's notes, and whether this agent sees one for the first time. */
+  async function takeNotes(): Promise<{ texts: string[]; hasNew: boolean }> {
+    const notes = await steeringNotes(projectId);
+    const fresh = notes.filter((note) => !read.has(note.id)).map((note) => note.id);
+    if (fresh.length > 0) await markNotesRead(fresh, nodeConfig.nodeType);
+    fresh.forEach((id) => read.add(id));
+    return { texts: notes.map((note) => note.content), hasNew: fresh.length > 0 };
+  }
+
   // Resolve and record configuration before any model call: an invalid
   // catalog fails before spending tokens, and the node is reproducible.
   const agentConfig = await resolveAgentConfig(nodeConfig.nodeType);
@@ -495,7 +525,12 @@ export async function executeNode(
       prompt,
       {
         toolHistory: [],
-        currentContext: { currentTask: prompt, iteration: 0, scratchpad: [] },
+        currentContext: {
+          currentTask: prompt,
+          iteration: 0,
+          scratchpad: [],
+          steering: (await takeNotes()).texts,
+        },
         promptEmbedding,
       },
       contextLimit,
@@ -584,6 +619,7 @@ export async function executeNode(
       messages: [],
       resumeFrom,
       saveTurn: (turn) => saveTurn(nodeId, turn),
+      shouldHold: () => mustHold(executionId),
       tools: availableTools,
       maxIterations,
       wallClockMs,
@@ -601,7 +637,12 @@ export async function executeNode(
             prompt,
             {
               toolHistory,
-              currentContext: { currentTask: prompt, iteration, scratchpad },
+              currentContext: {
+                currentTask: prompt,
+                iteration,
+                scratchpad,
+                steering: (await takeNotes()).texts,
+              },
               promptEmbedding,
             },
             contextLimit,
@@ -610,6 +651,13 @@ export async function executeNode(
       toolRunner: {
         execute: async ({ name, arguments: args, iteration }) => {
           if (name === "mark_complete") {
+            if ((await takeNotes()).hasNew) {
+              return {
+                content:
+                  "Not finished: the user just added something. It is at the end of " +
+                  "your instructions. Take care of it, then call mark_complete again.",
+              };
+            }
             const result = await executeToolWithAudit(
               "mark_complete",
               args,
@@ -651,6 +699,11 @@ export async function executeNode(
         recordAgentTurnEvent(executionId, nodeId, nodeConfig.nodeType, event),
     });
 
+    if (outcome.status === "held") {
+      await parkNode(nodeId);
+      return { ...result, held: true };
+    }
+
     if (outcome.status === "incomplete") {
       await clearTurns(nodeId);
       // Work was produced but the budget bound it. That is neither success
@@ -670,16 +723,7 @@ export async function executeNode(
           reason: outcome.reason,
         },
       );
-      return {
-        artifactId: null,
-        incomplete: true,
-        nodeType: nodeConfig.nodeType,
-        workflowId: input.workflowId,
-        executionId,
-        projectId,
-        userId: input.userId,
-        prompt,
-      };
+      return { ...result, incomplete: true };
     }
 
     if (outcome.status !== "completed") {
@@ -692,14 +736,5 @@ export async function executeNode(
     await clearTurns(nodeId);
   }
 
-  return {
-    artifactId,
-    incomplete: false,
-    nodeType: nodeConfig.nodeType,
-    workflowId: input.workflowId,
-    executionId,
-    projectId,
-    userId: input.userId,
-    prompt,
-  };
+  return { ...result, artifactId };
 }

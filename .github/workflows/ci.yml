@@ -79,7 +79,9 @@ jobs:
               scripts/run-drill.sh verify-budget MOCK_NEVER_COMPLETE=1 NODE_MAX_ITERATIONS=3
           - name: crash
             sandbox: "true"
-            run: scripts/run-drill.sh verify-crash NO_WORKER=1 MOCK_EXTRA_TURNS=8 MOCK_DELAY_MS=400
+            run: |
+              scripts/run-drill.sh verify-crash NO_WORKER=1 MOCK_EXTRA_TURNS=8 MOCK_DELAY_MS=400
+              scripts/run-drill.sh verify-steer NO_WORKER=1 MOCK_EXTRA_TURNS=6 MOCK_DELAY_MS=400
           - name: sandbox
             sandbox: "true"
             run: scripts/run-drill.sh verify-sandbox
@@ -100,7 +102,7 @@ jobs:
             run: |
               bun run build
               scripts/run-drill.sh verify-app WITH_APP=1
-              scripts/run-drill.sh verify-ui WITH_APP=1
+              scripts/run-drill.sh verify-ui WITH_APP=1 MOCK_DELAY_MS=250
     name: drill (${{ matrix.name }})
     services:
       postgres:
