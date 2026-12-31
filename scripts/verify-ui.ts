@@ -1,0 +1,115 @@
+/**
+ * UI drill. Uses the production build the way a person does, in a real browser:
+ * idea, plan, build, code; then preview, GitHub menu and deploy of a finished
+ * app; then every page at phone width. Once in daylight and once at night.
+ *
+ *   bun run build
+ *   scripts/run-drill.sh verify-ui WITH_APP=1
+ *
+ * UI_SHOTS=<folder> keeps screenshots.
+ */
+import { chromium, type Page } from "playwright-core";
+import { getCurrentUser } from "@/src/auth";
+import { findBrowser } from "@/src/runtime/verification/evidence";
+import { seedClicker } from "./fixtures/clicker";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://127.0.0.1:3000";
+const LIMIT_MS = 60_000;
+const SCHEMES = ["light", "dark"] as const;
+
+type Shoot = (name: string) => Promise<void>;
+
+async function ideaToCode(page: Page, shoot: Shoot): Promise<void> {
+  await page.goto(APP_URL);
+  await page.getByLabel("Describe what to build").fill("Build me a counter with a reset");
+  await shoot("home");
+  await page.getByLabel("Send").click();
+  await page.getByRole("button", { name: "Looks good, build it" }).click();
+  await page.getByText("Your app is taking shape").waitFor();
+  await shoot("building");
+  await page.getByLabel("Code", { exact: true }).click();
+  await page.locator('button[title="package.json"]').click();
+  await page.locator(".cm-content").waitFor();
+  await shoot("code");
+}
+
+async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void> {
+  await page.goto(`${APP_URL}/projects/${id}`);
+  await page.getByRole("button", { name: "Run the check" }).click();
+  const app = page.frameLocator('iframe[title="Your app"]');
+  await app.getByRole("button", { name: "Add" }).click();
+  await app.getByText("Count: 1").waitFor();
+  await shoot("preview");
+  await page.getByLabel("GitHub").click();
+  await page.getByRole("menuitem", { name: /Push to GitHub/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Deploy", exact: true }).click();
+  await page.getByRole("button", { name: "Approve & deploy" }).click();
+  const card = page.getByRole("region", { name: "Deployment" });
+  await card.getByText("Live", { exact: true }).waitFor();
+  await shoot("live");
+}
+
+/** On a phone nothing may sit outside the screen, where it cannot be reached. */
+async function fitsPhone(page: Page, id: string, shoot: Shoot): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 780 });
+  for (const path of ["/", `/projects/${id}`, "/settings"]) {
+    await page.goto(`${APP_URL}${path}`);
+    if (path.includes(id)) await page.getByLabel("Close", { exact: true }).waitFor();
+    const extra = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    if (extra > 0) throw new Error(`${path} is ${extra}px too wide for a phone`);
+    if (path.includes(id)) await shoot("phone");
+  }
+}
+
+async function run(): Promise<void> {
+  const executablePath = await findBrowser();
+  if (!executablePath) throw new Error("No Chromium-family browser found");
+  const user = await getCurrentUser();
+  if (!user) throw new Error("No local user");
+  const browser = await chromium.launch({ executablePath });
+  try {
+    for (const colorScheme of SCHEMES) {
+      const { projectId } = await seedClicker(user.id, `ui-drill-${colorScheme}`, {
+        working: true,
+      });
+      const page = await browser.newPage({
+        colorScheme,
+        viewport: { width: 1440, height: 900 },
+      });
+      page.setDefaultTimeout(LIMIT_MS);
+      page.on("dialog", (dialog) => void dialog.accept());
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const shoot: Shoot = async (name) => {
+        const folder = process.env.UI_SHOTS;
+        if (!folder) return;
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: `${folder}/${colorScheme}-${name}.png` });
+      };
+      try {
+        await ideaToCode(page, shoot);
+        await previewToLive(page, projectId, shoot);
+        await fitsPhone(page, projectId, shoot);
+      } catch (error) {
+        await shoot("failed");
+        throw error;
+      }
+      if (errors.length) throw new Error(`Page errors: ${errors.join("; ")}`);
+      console.log(`[verify-ui] ${colorScheme}: idea, plan, build, code, preview, live, phone`);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+run().then(
+  () => process.exit(0),
+  (error: unknown) => {
+    console.error("[verify-ui] FAILED", error);
+    process.exit(1);
+  },
+);

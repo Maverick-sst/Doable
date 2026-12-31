@@ -14,7 +14,7 @@ export default function NotFound() {
           Head back to the workspace and pick a project.
         </p>
         <Link
-          href="/dashboard"
+          href="/"
           className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground hover:brightness-110"
         >
           Open workspace

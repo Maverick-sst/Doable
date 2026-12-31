@@ -6,6 +6,8 @@ import {
   NodeStatus,
   ProjectStatus,
   WorkflowStatus,
+  WorkflowType,
+  type Prisma,
 } from "@prisma/client";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +19,18 @@ import { startMemoryCurationWorkflow } from "@/src/temporal/memory-client";
 const DiscoveryRequestSchema = z.object({
   prompt: z.string().min(1).max(10_000),
 });
+
+/** Until the first build, a finished plan can still be talked over. */
+const PLAN_IS_OPEN = {
+  archivedAt: null,
+  OR: [
+    { status: ProjectStatus.DISCOVERY },
+    {
+      status: ProjectStatus.PENDING,
+      workflows: { none: { type: WorkflowType.HCR } },
+    },
+  ],
+} satisfies Prisma.ProjectWhereInput;
 
 export async function POST(
   request: Request,
@@ -34,8 +48,7 @@ export async function POST(
     where: {
       id: projectId,
       userId: user.id,
-      status: ProjectStatus.DISCOVERY,
-      archivedAt: null,
+      ...PLAN_IS_OPEN,
     },
     include: { memory: true },
   });
@@ -97,6 +110,17 @@ export async function POST(
     return NextResponse.json(
       { error: "The discovery model is unavailable. Your message was saved." },
       { status: 502 },
+    );
+  }
+
+  // The model call is long: a build may have been approved meanwhile.
+  const stillOpen = await prisma.project.count({
+    where: { id: projectId, ...PLAN_IS_OPEN },
+  });
+  if (stillOpen === 0) {
+    return NextResponse.json(
+      { error: "The build started before this reply arrived." },
+      { status: 409 },
     );
   }
 

@@ -5,6 +5,8 @@ import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
 import { DomainEnum } from "@/src/shared/validations/project-domain";
 
+import { evidenceScreenshot } from "@/src/runtime/timeline/build";
+
 const CreateProjectSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(2000).optional(),
@@ -99,9 +101,24 @@ export async function GET() {
         updatedAt: true,
         status: true,
         failureReason: true,
+        verifications: {
+          where: { status: "PASSED" },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { evidence: true },
+        },
+        deployments: { where: { status: "LIVE" }, take: 1, select: { id: true } },
       },
     });
-    return NextResponse.json({ projects }, { status: 200 });
+    return NextResponse.json({
+      projects: projects.map(({ verifications, deployments, ...project }) => ({
+        ...project,
+        live: deployments.length > 0,
+        screenshotUrl: verifications[0]
+          ? evidenceScreenshot(verifications[0].evidence)
+          : null,
+      })),
+    });
   } catch (error) {
     console.error("Projects list error:", {
       message: error instanceof Error ? error.message : "unknown",

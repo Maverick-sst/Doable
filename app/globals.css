@@ -19,72 +19,99 @@
 :root {
   color-scheme: light;
 
-  --canvas: #fbfbf9;
-  --rail: #f1f1ee;
-  --line: #e6e6e0;
-  --line-strong: #d6d6cf;
-  --ink: #181916;
-  --muted: #6b6e64;
-  --faint: #91948a;
-  --hover: rgb(24 25 22 / 5.5%);
-  --active: rgb(24 25 22 / 9%);
+  --canvas: #ffffff;
+  --rail: #f1f7fd;
+  --raised: #f8fbff;
+  --line: #dbe6f1;
+  --line-strong: #b9cbdc;
+  --ink: #0d1b2a;
+  --muted: #46596e;
+  --faint: #64788d;
+  --hover: rgb(13 27 42 / 5%);
+  --active: rgb(13 27 42 / 9%);
 
-  --accent: #1e3b30;
-  --accent-foreground: #f8faf7;
-  --accent-soft: #e8f0ea;
-  --brand: #2e5b49;
+  --accent: #0d1b2a;
+  --accent-foreground: #ffffff;
+  --accent-soft: #e6f1fd;
+  --brand: #1667b7;
+  --send: #1667b7;
+  --send-ink: #ffffff;
 
-  --danger: #a5372c;
-  --danger-soft: #fbeeec;
-  --danger-line: #f0cec8;
-  --warning: #8a5b12;
-  --warning-soft: #fbf3e3;
-  --warning-line: #efdcb7;
-  --success: #2f6b4f;
-  --success-soft: #eaf3ed;
-  --success-line: #cfe5d8;
+  --danger: #b3261e;
+  --danger-soft: #fdeceb;
+  --danger-line: #f3c9c6;
+  --warning: #8a5a0b;
+  --warning-soft: #fdf4e1;
+  --warning-line: #efdcb0;
+  --success: #2f7a45;
+  --success-soft: #eaf5ed;
+  --success-line: #c5e2cc;
 
-  --code: #1a1c18;
-  --code-foreground: #eceee8;
+  --code: #f7fafd;
+  --code-foreground: #1b2b3b;
+  --subject: #0b63b5;
+  --syntax-keyword: #8a3fc7;
 
-  --shadow-card: 0 1px 2px rgb(24 25 22 / 4%), 0 10px 30px rgb(24 25 22 / 3%);
-  --shadow-popover: 0 18px 50px rgb(24 25 22 / 12%);
+  --sky: linear-gradient(#4b9bee, #8cc5fa 45%, #d6ecff 85%, #f3f9ff);
+  --cloud-opacity: 0.95;
+  --sky-end: var(--rail);
+  --sky-ink: #ffffff;
+  --sky-ink-end: #ffffff;
+  --sky-shadow: 0 2px 26px rgb(12 58 122 / 45%);
+  --frame: rgb(255 255 255 / 55%);
+  --frame-shadow: 0 24px 60px rgb(30 80 150 / 22%);
+
+  --shadow-card: 0 1px 2px rgb(13 27 42 / 5%);
+  --shadow-popover: 0 18px 50px rgb(13 27 42 / 18%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
 
-    --canvas: #0c0e0c;
-    --rail: #131512;
-    --line: #262924;
-    --line-strong: #353a31;
-    --ink: #f1f3ed;
-    --muted: #9a9e93;
-    --faint: #72766c;
+    --canvas: #151616;
+    --rail: #0b0c0c;
+    --raised: #111212;
+    --line: #242626;
+    --line-strong: #3a3d3c;
+    --ink: #f4f5f4;
+    --muted: #a3a8a5;
+    --faint: #7c827f;
     --hover: rgb(255 255 255 / 5.5%);
-    --active: rgb(255 255 255 / 9%);
+    --active: rgb(255 255 255 / 10%);
 
-    --accent: #e9f1ea;
-    --accent-foreground: #0c140f;
-    --accent-soft: #1a2a21;
-    --brand: #a9c9b8;
+    --accent: #eef0ef;
+    --accent-foreground: #0b0c0c;
+    --accent-soft: #1b1d1c;
+    --brand: #9cc8ff;
+    --send: #ffffff;
+    --send-ink: #0b0c0c;
 
-    --danger: #f0a49b;
-    --danger-soft: #2a1715;
+    --danger: #f7a39a;
+    --danger-soft: #271715;
     --danger-line: #4a2723;
-    --warning: #e6c17f;
-    --warning-soft: #2a2113;
-    --warning-line: #4a3a1d;
-    --success: #9cc9b1;
-    --success-soft: #15241c;
-    --success-line: #294233;
+    --warning: #ecc886;
+    --warning-soft: #241e13;
+    --warning-line: #463820;
+    --success: #8fd6a8;
+    --success-soft: #12211a;
+    --success-line: #2b3330;
 
-    --code: #080a08;
-    --code-foreground: #e7eae3;
+    --code: #0d0e0e;
+    --code-foreground: #dfe3e1;
+    --subject: #7fb2f2;
+    --syntax-keyword: #d9b8ff;
 
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 25%), 0 14px 40px rgb(0 0 0 / 18%);
-    --shadow-popover: 0 18px 50px rgb(0 0 0 / 45%);
+    --sky: linear-gradient(#070b1c, #0f1d45 45%, #2b4c8c 85%, #5a83c4);
+    --cloud-opacity: 0.38;
+    --sky-ink: #f3f6ff;
+    --sky-ink-end: #a9ccff;
+    --sky-shadow: none;
+    --frame: linear-gradient(rgb(255 255 255 / 14%), rgb(156 200 255 / 34%));
+    --frame-shadow: 0 24px 60px rgb(3 6 20 / 45%);
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 25%);
+    --shadow-popover: 0 18px 50px rgb(0 0 0 / 55%);
   }
 }
 
@@ -96,6 +123,10 @@
   --color-foreground: var(--ink);
   --color-canvas: var(--canvas);
   --color-rail: var(--rail);
+  --color-raised: var(--raised);
+  --color-subject: var(--subject);
+  --color-send: var(--send);
+  --color-send-ink: var(--send-ink);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
@@ -192,4 +223,109 @@ code {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* The lit edge around a composer. */
+.composer-frame {
+  background: var(--frame);
+  box-shadow: var(--frame-shadow);
+}
+
+/* Day in light mode, night in dark mode. Clouds keep clear of the words. */
+.sky {
+  position: relative;
+  isolation: isolate;
+  background: var(--sky);
+}
+
+.sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/clouds.webp") center / cover;
+  opacity: var(--cloud-opacity);
+  mask-image: radial-gradient(52% 46% at 50% 40%, rgb(0 0 0 / 12%) 45%, #000);
+}
+
+.sky-title {
+  background: linear-gradient(90deg, var(--sky-ink), var(--sky-ink-end)) text;
+  color: transparent;
+}
+
+.sky-text {
+  color: var(--sky-ink);
+  text-shadow: var(--sky-shadow);
+}
+
+/* Spacing for the Markdown in agent messages. */
+.prose-chat > * + * {
+  margin-top: 0.6em;
+}
+
+.prose-chat :is(ul, ol) {
+  padding-left: 1.3em;
+}
+
+.prose-chat ul {
+  list-style: disc;
+}
+
+.prose-chat ol {
+  list-style: decimal;
+}
+
+.prose-chat :is(h1, h2, h3, h4, strong) {
+  font-weight: 600;
+}
+
+.prose-chat a {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.prose-chat :not(pre) > code {
+  border-radius: 5px;
+  background: var(--hover);
+  padding: 0.1em 0.35em;
+  font-size: 0.88em;
+}
+
+.prose-chat pre {
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--code);
+  padding: 0.8em;
+  font-size: 0.86em;
+}
+
+.prose-chat table {
+  display: block;
+  overflow-x: auto;
+}
+
+.prose-chat :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.3em 0.6em;
+}
+
+/* The whole box lights up while typing, instead of an outline inside it. */
+.composer-frame textarea:focus-visible {
+  outline: none;
+}
+
+.composer-frame:has(textarea:focus-visible) {
+  box-shadow:
+    0 0 0 2px var(--brand),
+    var(--frame-shadow);
+}
+
+/* The sky melts into the page below it. */
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 9rem;
+  background: linear-gradient(transparent, var(--sky-end));
 }

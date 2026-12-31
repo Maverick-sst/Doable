@@ -89,7 +89,7 @@ export default function SettingsPage() {
   }, []);
 
   return (
-    <AppShell>
+    <AppShell padded>
       <div className="mb-7">
         <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-faint">
           Configuration
