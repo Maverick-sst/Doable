@@ -556,7 +556,7 @@ enum MemoryScope {
   USER
 }
 
-/// Layered memory (D4). Working memory stays ephemeral in context-engine
+/// Layered memory. Working memory stays ephemeral in context-engine
 /// scratchpad/tool history; this table stores episodic, semantic, procedural,
 /// and preference memory with provenance, supersession, and retention.
 model MemoryEntry {

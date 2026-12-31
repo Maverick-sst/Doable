@@ -44,7 +44,7 @@ jobs:
       - name: Secret pattern scan
         run: |
           if git grep -nE '(sk-[A-Za-z0-9]{20,}|OPENROUTER_API_KEY=[A-Za-z0-9_-]{20,}|CLERK_SECRET_KEY=[A-Za-z0-9_-]{20,})' -- \
-            ':!bun.lock' ':!*.md' ':!docs/**' ':!d-2/**' ':!d-3/**' ':!PHASE_*.md' ':!JOB*.md'; then
+            ':!bun.lock' ':!*.md' ':!docs/**'; then
             echo "Potential secret detected in tracked files."
             exit 1
           fi
