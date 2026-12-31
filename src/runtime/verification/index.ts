@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
+export { latestVerification } from "./summaries";
+
 export {
   runSandboxVerification,
   snapshotHash,
@@ -38,10 +40,10 @@ const VERIFICATION_SELECT = {
   updatedAt: true,
 } as const;
 
-export async function latestVerification(projectId: string) {
+/** One report with the output of its steps and its evidence, which can be large. */
+export async function readVerification(projectId: string, id: string) {
   return prisma.verificationReport.findFirst({
-    where: { projectId },
-    orderBy: { createdAt: "desc" },
+    where: { id, projectId },
     select: VERIFICATION_SELECT,
   });
 }

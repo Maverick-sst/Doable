@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { toolCallSubject } from "@/lib/tool-executor";
-import { buildTimeline, type TimelineRecords } from "@/src/runtime/timeline/build";
+import { buildTimeline, toSteps, type TimelineRecords } from "@/src/runtime/timeline/build";
 
 const at = (second: number): Date => new Date(Date.UTC(2027, 0, 1, 0, 0, second));
 
@@ -18,7 +18,9 @@ function node(
     failureReason: null,
     createdAt: at(1),
     startedAt: at(5),
-    toolCalls: [],
+    note: null,
+    stepCount: 0,
+    latestCalls: [],
     ...overrides,
   };
 }
@@ -33,33 +35,40 @@ describe("timeline", () => {
         ],
         nodes: [node()],
         reports: [
-          { id: "r1", status: "PASSED", attempt: 1, steps: null, evidence: null, createdAt: at(9) },
+          { id: "r1", status: "PASSED", attempt: 1, steps: null, screenshotUrl: null, createdAt: at(9) },
         ],
       }),
     );
     expect(items.map((item) => item.id)).toEqual(["m1", "m2", "n1", "r1"]);
   });
 
-  test("shows steps with their subject and the closing summary as a note", () => {
+  const calls = [
+    { id: "t1", tool: "edit_file", subject: "src/App.jsx", status: "SUCCEEDED", result: "secret source" },
+    { id: "t2", tool: "run_check", subject: "test", status: "FAILED", result: "1 failed" },
+  ];
+  const steps = [
+    { id: "t1", label: "Edited", subject: "src/App.jsx", status: "done" as const, detail: null },
+    { id: "t2", label: "Ran check", subject: "test", status: "failed" as const, detail: "1 failed" },
+  ];
+
+  test("shows steps with their subject, and output only for a check", () => {
+    expect(toSteps(calls)).toEqual(steps);
+  });
+
+  test("a working agent shows its latest steps", () => {
     const [item] = buildTimeline(
-      records({
-        nodes: [
-          node({
-            toolCalls: [
-              { id: "t1", tool: "edit_file", subject: "src/App.jsx", status: "SUCCEEDED", result: "secret source" },
-              { id: "t2", tool: "run_check", subject: "test", status: "FAILED", result: "1 failed" },
-              { id: "t3", tool: "mark_complete", subject: "Added search", status: "SUCCEEDED", result: "ok" },
-            ],
-          }),
-        ],
-      }),
+      records({ nodes: [node({ status: "RUNNING", stepCount: 9, latestCalls: calls })] }),
     );
     if (item.kind !== "agent") throw new Error("expected an agent item");
-    expect(item.note).toBe("Added search");
-    expect(item.steps).toEqual([
-      { id: "t1", label: "Edited", subject: "src/App.jsx", status: "done", detail: null },
-      { id: "t2", label: "Ran check", subject: "test", status: "failed", detail: "1 failed" },
-    ]);
+    expect([item.steps, item.stepCount]).toEqual([steps, 9]);
+  });
+
+  test("a finished agent keeps its note and count, and leaves its steps to be asked for", () => {
+    const [item] = buildTimeline(
+      records({ nodes: [node({ note: "Added search", stepCount: 2, latestCalls: calls })] }),
+    );
+    if (item.kind !== "agent") throw new Error("expected an agent item");
+    expect([item.note, item.steps, item.stepCount]).toEqual(["Added search", [], 2]);
   });
 
   test("leaves out nodes that have not started, but keeps paused ones", () => {

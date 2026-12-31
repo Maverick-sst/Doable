@@ -23,6 +23,10 @@ export const SANDBOX_ENV: Record<string, string> = {
   npm_config_update_notifier: "false",
 };
 
+/** Most apps are up within a second, so it asks often at first. */
+const FIRST_PROBE_MS = 50;
+const MAX_PROBE_MS = 400;
+
 /** Polls until the preview answers below 500, or the serving process exits. */
 export async function waitForHttp(
   url: string,
@@ -31,6 +35,7 @@ export async function waitForHttp(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError = "";
+  let pause = FIRST_PROBE_MS;
   while (Date.now() < deadline) {
     const exit = exited();
     if (exit) throw exit;
@@ -44,7 +49,8 @@ export async function waitForHttp(
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    pause = Math.min(pause * 1.5, MAX_PROBE_MS);
   }
   throw new SandboxError(
     "preview_unavailable",

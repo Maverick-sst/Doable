@@ -26,7 +26,9 @@ export type TimelineItem = { id: string; at: string } & (
       status: string;
       note: string | null;
       failureReason: string | null;
+      /** Only the latest while it works. The rest is read when it is opened. */
       steps: TimelineStep[];
+      stepCount: number;
     }
   | {
       kind: "check";
@@ -44,6 +46,14 @@ export type TimelineItem = { id: string; at: string } & (
       stages: { name: string; status: string }[];
     }
 );
+
+export interface StepRecord {
+  id: string;
+  tool: string;
+  subject: string | null;
+  status: string;
+  result: string | null;
+}
 
 export interface TimelineRecords {
   messages: {
@@ -64,20 +74,18 @@ export interface TimelineRecords {
     failureReason: string | null;
     createdAt: Date;
     startedAt: Date | null;
-    toolCalls: {
-      id: string;
-      tool: string;
-      subject: string | null;
-      status: string;
-      result: string | null;
-    }[];
+    /** The summary it finished with. */
+    note: string | null;
+    stepCount: number;
+    /** Newest last. */
+    latestCalls: StepRecord[];
   }[];
   reports: {
     id: string;
     status: string;
     attempt: number;
     steps: unknown;
-    evidence: unknown;
+    screenshotUrl: string | null;
     createdAt: Date;
   }[];
   deployments: {
@@ -153,24 +161,25 @@ export function describeStep(call: {
   };
 }
 
+/** Only a check shows what it returned; file content stays out. */
+export function toSteps(calls: StepRecord[]): TimelineStep[] {
+  return calls.map((call) => ({
+    ...describeStep(call),
+    detail: call.tool === "run_check" ? call.result : null,
+  }));
+}
+
 function agentItem(node: TimelineRecords["nodes"][number]): TimelineItem {
-  const closing = node.toolCalls.find(
-    (call) => call.tool === "mark_complete" && call.status === "SUCCEEDED",
-  );
   return {
     kind: "agent",
     id: node.id,
     at: (node.startedAt ?? node.createdAt).toISOString(),
     agent: node.type,
     status: node.status,
-    note: closing?.subject ?? null,
+    note: node.note,
     failureReason: node.failureReason,
-    steps: node.toolCalls
-      .filter((call) => call.tool !== "mark_complete")
-      .map((call) => ({
-        ...describeStep(call),
-        detail: call.tool === "run_check" ? call.result : null,
-      })),
+    steps: node.status === "RUNNING" ? toSteps(node.latestCalls) : [],
+    stepCount: node.stepCount,
   };
 }
 
@@ -186,7 +195,7 @@ function checkItem(report: TimelineRecords["reports"][number]): TimelineItem {
       name: text(step.name) ?? "step",
       status: text(step.status) ?? "unknown",
     })),
-    screenshotUrl: evidenceScreenshot(report.evidence),
+    screenshotUrl: report.screenshotUrl,
   };
 }
 

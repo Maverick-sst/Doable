@@ -3,9 +3,9 @@ import { z } from "zod";
 import { ProjectStatus } from "@prisma/client";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
+import { latestScreenshots } from "@/src/runtime/verification/summaries";
 import { DomainEnum } from "@/src/shared/validations/project-domain";
 import { isSelectableModel } from "@/src/providers";
-import { evidenceScreenshot } from "@/src/runtime/timeline/build";
 
 const CreateProjectSchema = z.object({
   name: z.string().min(1).max(120),
@@ -103,22 +103,15 @@ export async function GET() {
         updatedAt: true,
         status: true,
         failureReason: true,
-        verifications: {
-          where: { status: "PASSED" },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { evidence: true },
-        },
         deployments: { where: { status: "LIVE" }, take: 1, select: { id: true } },
       },
     });
+    const screenshots = await latestScreenshots(projects.map((project) => project.id));
     return NextResponse.json({
-      projects: projects.map(({ verifications, deployments, ...project }) => ({
+      projects: projects.map(({ deployments, ...project }) => ({
         ...project,
         live: deployments.length > 0,
-        screenshotUrl: verifications[0]
-          ? evidenceScreenshot(verifications[0].evidence)
-          : null,
+        screenshotUrl: screenshots.get(project.id) ?? null,
       })),
     });
   } catch (error) {

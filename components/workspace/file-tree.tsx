@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { ChevronIcon } from "@/components/icons";
 import { cn } from "@/components/ui";
 
@@ -80,7 +81,8 @@ function Level({
   );
 }
 
-export function FileTree({
+/** Memoized, so typing in the editor does not build the tree again. */
+export const FileTree = memo(function FileTree({
   files,
   selected,
   onOpen,
@@ -90,4 +92,4 @@ export function FileTree({
   onOpen: (id: string) => void;
 }) {
   return <Level folder={build(files)} selected={selected} onOpen={onOpen} />;
-}
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { BrandMark } from "@/components/brand";
@@ -17,8 +17,8 @@ import { agentName, type Criterion, type TimelineItem } from "./types";
 
 type Item<K extends TimelineItem["kind"]> = Extract<TimelineItem, { kind: K }>;
 
-/** While an agent works, only its latest steps are on screen. */
-const LATEST_STEPS = 5;
+/** Older items of a long project wait behind a button: each costs layout time. */
+const LATEST_ITEMS = 60;
 
 const OUTCOMES = {
   pass: { tone: "success", label: "Works" },
@@ -64,7 +64,9 @@ function StateIcon({ status }: { status: "running" | "done" | "failed" }) {
   );
 }
 
-function Step({ step }: { step: Item<"agent">["steps"][number] }) {
+type StepItem = Item<"agent">["steps"][number];
+
+function Step({ step }: { step: StepItem }) {
   const line = (
     <>
       <StateIcon status={step.status} />
@@ -91,11 +93,46 @@ function Step({ step }: { step: Item<"agent">["steps"][number] }) {
   );
 }
 
-function AgentItem({ item }: { item: Item<"agent"> }) {
+/** Every step of an agent, read once someone asks and again as it works on. */
+function useAllSteps(url: string, open: boolean, version: string): {
+  steps: StepItem[] | null;
+  failed: boolean;
+} {
+  const [steps, setSteps] = useState<StepItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch(url, { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Request failed");
+        return response.json();
+      })
+      .then((data: { steps: StepItem[] }) => {
+        if (cancelled) return;
+        setSteps(data.steps);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, url, version]);
+  return { steps, failed };
+}
+
+function AgentItem({ item, projectId }: { item: Item<"agent">; projectId: string }) {
   const [open, setOpen] = useState(false);
   const running = item.status === "RUNNING";
-  const steps = open ? item.steps : running ? item.steps.slice(-LATEST_STEPS) : [];
-  const hidden = item.steps.length - steps.length;
+  const all = useAllSteps(
+    `/api/projects/${projectId}/timeline/${item.id}`,
+    open,
+    JSON.stringify([item.status, item.stepCount, item.steps]),
+  );
+  const steps = open && all.steps ? all.steps : item.steps;
+  const hidden = Math.max(0, item.stepCount - steps.length);
   return (
     <Row
       mark={
@@ -121,6 +158,11 @@ function AgentItem({ item }: { item: Item<"agent"> }) {
             <Step key={step.id} step={step} />
           ))}
         </ol>
+      ) : null}
+      {open && !all.steps ? (
+        <p role="status" className="mt-2 text-[12.5px] text-faint">
+          {all.failed ? "The steps could not be loaded." : "Loading the steps…"}
+        </p>
       ) : null}
       {hidden > 0 || open ? (
         <button
@@ -344,7 +386,80 @@ function UserMessage({ text, readBy = null }: { text: string; readBy?: string[] 
   );
 }
 
-export function Timeline({
+interface RowProps {
+  item: TimelineItem;
+  projectId: string;
+  /** Only for the latest check. */
+  criteria: Criterion[] | null;
+  planReady: boolean;
+  busy: boolean;
+  onApprove: () => void;
+  onRevise: () => void;
+  onOpenDeploy: () => void;
+}
+
+/** Every reload brings new objects, most of them equal to the ones on screen. */
+function sameRow(a: RowProps, b: RowProps): boolean {
+  return (Object.keys(a) as (keyof RowProps)[]).every(
+    (key) =>
+      a[key] === b[key] ||
+      ((key === "item" || key === "criteria") &&
+        JSON.stringify(a[key]) === JSON.stringify(b[key])),
+  );
+}
+
+const TimelineRow = memo(function TimelineRow({
+  item,
+  projectId,
+  criteria,
+  planReady,
+  busy,
+  onApprove,
+  onRevise,
+  onOpenDeploy,
+}: RowProps) {
+  switch (item.kind) {
+    case "message":
+      return item.role === "user" ? (
+        <UserMessage text={item.text} readBy={item.readBy} />
+      ) : (
+        <Row>
+          <RichText text={item.text} />
+        </Row>
+      );
+    case "summary":
+      return (
+        <details className="text-[13px] text-muted">
+          <summary className="flex cursor-pointer list-none items-center gap-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+            Your agents read a summary of everything above
+          </summary>
+          <div className="mt-3 rounded-xl bg-hover px-4 py-3">
+            <RichText text={item.text} />
+          </div>
+        </details>
+      );
+    case "plan":
+      return (
+        <PlanItem
+          item={item}
+          ready={planReady}
+          busy={busy}
+          onApprove={onApprove}
+          onRevise={onRevise}
+        />
+      );
+    case "agent":
+      return <AgentItem item={item} projectId={projectId} />;
+    case "check":
+      return <CheckItem item={item} criteria={criteria} />;
+    case "deploy":
+      return <DeployItem item={item} onOpen={onOpenDeploy} />;
+  }
+}, sameRow);
+
+/** Memoized, so typing a message does not render the conversation again. */
+export const Timeline = memo(function Timeline({
+  projectId,
   items,
   pending,
   thinking,
@@ -355,6 +470,8 @@ export function Timeline({
   onRevise,
   onOpenDeploy,
 }: {
+  /** The callbacks must be stable, or every render reaches every row. */
+  projectId: string;
   items: TimelineItem[];
   pending: string | null;
   thinking: boolean;
@@ -365,55 +482,33 @@ export function Timeline({
   onRevise: () => void;
   onOpenDeploy: () => void;
 }) {
+  const [all, setAll] = useState(false);
   const latestCheck = items.findLast((item) => item.kind === "check");
+  const earlier = all ? 0 : Math.max(0, items.length - LATEST_ITEMS);
   return (
     <div className="space-y-5">
-      {items.map((item) => {
-        switch (item.kind) {
-          case "message":
-            return item.role === "user" ? (
-              <UserMessage key={item.id} text={item.text} readBy={item.readBy} />
-            ) : (
-              <Row key={item.id}>
-                <RichText text={item.text} />
-              </Row>
-            );
-          case "summary":
-            return (
-              <details key={item.id} className="text-[13px] text-muted">
-                <summary className="flex cursor-pointer list-none items-center gap-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-                  Your agents read a summary of everything above
-                </summary>
-                <div className="mt-3 rounded-xl bg-hover px-4 py-3">
-                  <RichText text={item.text} />
-                </div>
-              </details>
-            );
-          case "plan":
-            return (
-              <PlanItem
-                key={item.id}
-                item={item}
-                ready={planReady}
-                busy={busy}
-                onApprove={onApprove}
-                onRevise={onRevise}
-              />
-            );
-          case "agent":
-            return <AgentItem key={item.id} item={item} />;
-          case "check":
-            return (
-              <CheckItem
-                key={item.id}
-                item={item}
-                criteria={item === latestCheck ? criteria : null}
-              />
-            );
-          case "deploy":
-            return <DeployItem key={item.id} item={item} onOpen={onOpenDeploy} />;
-        }
-      })}
+      {earlier > 0 ? (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mx-auto block rounded-full border border-line px-3.5 py-1.5 text-[12.5px] text-muted hover:text-ink"
+        >
+          Show {earlier} earlier
+        </button>
+      ) : null}
+      {items.slice(earlier).map((item) => (
+        <TimelineRow
+          key={item.id}
+          item={item}
+          projectId={projectId}
+          criteria={item === latestCheck ? criteria : null}
+          planReady={item.kind === "plan" && planReady}
+          busy={item.kind === "plan" && busy}
+          onApprove={onApprove}
+          onRevise={onRevise}
+          onOpenDeploy={onOpenDeploy}
+        />
+      ))}
       {pending ? <UserMessage text={pending} /> : null}
       {thinking ? (
         <Row>
@@ -424,4 +519,4 @@ export function Timeline({
       ) : null}
     </div>
   );
-}
+});

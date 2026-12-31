@@ -76,7 +76,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/runtime/repair` | Bounded evidence-driven source repair. |
 | `src/runtime/live` | Tells open pages that a project changed, over Redis pub/sub. Optional; carries no data. |
 | `src/runtime/run-graph` | Read-only: one build or change as a graph, with what followed it. No prompts or file contents. |
-| `src/runtime/timeline` | Read-only: messages, agent steps, checks and deployments as one ordered list. |
+| `src/runtime/timeline` | Read-only: messages, agent steps, checks and deployments as one ordered list. Finished agents carry a step count; their steps are read when opened. |
 | `src/runtime/github` | GitHub reads and atomic workspace pushes. |
 | `src/temporal/runtime` | The only build-start/cancel/retry/pause boundary. |
 
@@ -119,9 +119,9 @@ metadata; generated workspaces under `DOABLE_HOME` are separate.
 |---|---|
 | Projects | `/api/projects`, `/api/projects/[id]` |
 | Discovery | `/api/projects/[id]/discovery`, `/api/projects/[id]/chat` |
-| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,live,hcr,cancel,retry,pause,steer}` |
+| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,live,hcr,cancel,retry,pause,steer}`, `/timeline/[nodeId]` (every step of one agent) |
 | Artifacts and files | `/api/projects/[id]/{artifacts,files,files/[fileId]}` |
-| Verification | `/api/projects/[id]/verifications`, `/evidence/[...path]` |
+| Verification | `/api/projects/[id]/verifications`, `/verifications/[reportId]` (step output and evidence), `/evidence/[...path]` |
 | Export | `/api/projects/[id]/export` |
 | GitHub | `/api/projects/[id]/github`, `/github/push`, `/github/push/[pushId]` |
 | Platform | `/api/health`, `/api/temporal/hcr`, `/api/temporal/pilot`, `/api/github/connection` |

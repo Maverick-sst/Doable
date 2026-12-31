@@ -146,7 +146,7 @@ export function PreviewPane({
       {field === "off" ? null : <ParticleField done={field === "dissolving"} />}
       {!url || working ? (
         <div className="relative grid flex-1 place-items-center p-6 text-center">
-          <div className={cn(working && "rounded-3xl bg-rail/85 px-8 py-6 backdrop-blur-sm")}>
+          <div className={cn(working && "rounded-3xl bg-rail/90 px-8 py-6")}>
             <h2 className="text-[18px] font-medium">{title}</h2>
             <p className="mt-1.5 text-[14px] text-muted">{text}</p>
             <div className="mt-5 space-y-5">

@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { cn } from "@/components/ui";
 
 const GAP = 15;
-const FRAME_MS = 1000 / 30;
+/** A dot moves under 10px a second, so 15 frames a second look the same as 60. */
+const FRAME_MS = 60;
 /** How long one imagined layout stays before it melts into the next. */
 const LAYOUT_MS = 5_000;
 
@@ -40,6 +41,10 @@ export function ParticleField({ done = false }: { done?: boolean }) {
     let width = 0;
     let height = 0;
     let colors: [string, string] = ["", ""];
+    /** For each layout, which dots are part of its page. */
+    let shapes: Uint8Array[] = [];
+    let columns = 0;
+    let rows = 0;
     let frame = 0;
     let last = 0;
 
@@ -51,6 +56,17 @@ export function ParticleField({ done = false }: { done?: boolean }) {
       element.width = width * ratio;
       element.height = height * ratio;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      columns = Math.max(0, Math.ceil((width - GAP / 2) / GAP));
+      rows = Math.max(0, Math.ceil((height - GAP / 2) / GAP));
+      shapes = LAYOUTS.map((layout) =>
+        Uint8Array.from({ length: columns * rows }, (_, index) =>
+          inside(
+            layout,
+            (GAP / 2 + (index % columns) * GAP) / width,
+            (GAP / 2 + Math.floor(index / columns) * GAP) / height,
+          ),
+        ),
+      );
       const style = getComputedStyle(element);
       colors = [style.getPropertyValue("--subject"), style.getPropertyValue("--brand")];
     }
@@ -59,27 +75,42 @@ export function ParticleField({ done = false }: { done?: boolean }) {
       if (!context) return;
       context.clearRect(0, 0, width, height);
       const position = time / LAYOUT_MS;
-      const from = LAYOUTS[Math.floor(position) % LAYOUTS.length];
-      const to = LAYOUTS[Math.floor(position + 1) % LAYOUTS.length];
+      const from = shapes[Math.floor(position) % shapes.length];
+      const to = shapes[Math.floor(position + 1) % shapes.length];
       const phase = position % 1;
       // Hold a layout for most of its time, then change quickly.
       const blend = Math.max(0, (phase - 0.7) / 0.3);
       const t = time / 1000;
-      for (let y = GAP / 2; y < height; y += GAP) {
-        for (let x = GAP / 2; x < width; x += GAP) {
-          const u = x / width;
-          const v = y / height;
-          const shape = inside(from, u, v) * (1 - blend) + inside(to, u, v) * blend;
-          const wave =
-            Math.sin(u * 7 + t * 1.1) + Math.sin(v * 9 - t * 0.9) + Math.sin((u + v) * 6 + t * 1.7);
-          const energy = (wave + 3) / 6;
-          const drift = (1 - shape) * 5 + 1.2;
+      // Each wave depends on the column or the row, so there is one sine for each of
+      // those and none for a dot. The diagonal one is split: sin(a + b).
+      const perColumn = Array.from({ length: columns }, (_, column) => {
+        const u = (GAP / 2 + column * GAP) / width;
+        return {
+          wave: Math.sin(u * 7 + t * 1.1),
+          sin: Math.sin(u * 6 + t * 1.7),
+          cos: Math.cos(u * 6 + t * 1.7),
+          drift: Math.cos(u * 12 + t),
+        };
+      });
+      for (let row = 0; row < rows; row += 1) {
+        const y = GAP / 2 + row * GAP;
+        const v = y / height;
+        const rowWave = Math.sin(v * 9 - t * 0.9);
+        const rowSin = Math.sin(v * 6);
+        const rowCos = Math.cos(v * 6);
+        const rowDrift = Math.sin(v * 12 + t * 1.3);
+        for (let column = 0; column < columns; column += 1) {
+          const index = row * columns + column;
+          const shape = from[index] * (1 - blend) + to[index] * blend;
+          const { wave, sin, cos, drift } = perColumn[column];
+          const energy = (wave + rowWave + sin * rowCos + cos * rowSin + 3) / 6;
+          const reach = (1 - shape) * 5 + 1.2;
           context.globalAlpha = 0.1 + energy * (0.22 + shape * 0.62);
           context.fillStyle = colors[energy > 0.52 ? 1 : 0];
           context.beginPath();
           context.arc(
-            x + Math.sin(v * 12 + t * 1.3) * drift,
-            y + Math.cos(u * 12 + t) * drift,
+            GAP / 2 + column * GAP + rowDrift * reach,
+            y + drift * reach,
             0.7 + energy * (0.7 + shape * 1.7),
             0,
             Math.PI * 2,

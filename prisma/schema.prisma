@@ -246,6 +246,8 @@ model Workflow {
   artifacts  Artifact[]
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
+
+  @@index([projectId, type, createdAt])
 }
 
 model Execution {
@@ -278,6 +280,7 @@ model Execution {
   updatedAt          DateTime        @updatedAt
 
   @@index([status, updatedAt])
+  @@index([workflowId, createdAt])
   @@index([parentExecutionId])
 }
 
@@ -347,6 +350,9 @@ model RuntimeEvent {
   type        String
   payload     Json?
   createdAt   DateTime  @default(now())
+
+  @@index([executionId, type])
+  @@index([nodeId, type])
 }
 
 model ProjectMemory {
@@ -394,6 +400,7 @@ model ToolCall {
   createdAt       DateTime        @default(now())
 
   @@index([executionId, nodeId])
+  @@index([nodeId, createdAt])
 }
 
 model GitHubConnection {

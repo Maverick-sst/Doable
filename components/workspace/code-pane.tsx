@@ -25,6 +25,8 @@ interface FileDetail extends FileMeta {
   content: string;
 }
 
+const NO_FILES: FileMeta[] = [];
+
 /** `version` changes when agents may have written files. */
 export function CodePane({ projectId, version }: { projectId: string; version: string }) {
   const base = `/api/projects/${projectId}/files`;
@@ -64,7 +66,10 @@ export function CodePane({ projectId, version }: { projectId: string; version: s
     return () => clearTimeout(first);
   }, [load, version]);
 
-  async function request(path: string, init?: RequestInit): Promise<FileDetail | null> {
+  const request = useCallback(async (
+    path: string,
+    init?: RequestInit,
+  ): Promise<FileDetail | null> => {
     setBusy(true);
     setError(null);
     try {
@@ -83,16 +88,17 @@ export function CodePane({ projectId, version }: { projectId: string; version: s
     } finally {
       setBusy(false);
     }
-  }
+  }, [base]);
 
-  async function open(id: string): Promise<void> {
-    if (dirty && !window.confirm("Discard your unsaved edits?")) return;
+  const open = useCallback(async (id: string): Promise<void> => {
+    if (current.current.dirty && !window.confirm("Discard your unsaved edits?")) return;
     const next = await request(`/${id}`);
     if (next) {
       setFile(next);
       setDraft(next.content);
     }
-  }
+  }, [request]);
+  const openFile = useCallback((id: string) => void open(id), [open]);
 
   async function save(): Promise<void> {
     if (!file) return;
@@ -168,9 +174,9 @@ export function CodePane({ projectId, version }: { projectId: string; version: s
             </p>
           ) : (
             <FileTree
-              files={files ?? []}
+              files={files ?? NO_FILES}
               selected={file?.id ?? null}
-              onOpen={(id) => void open(id)}
+              onOpen={openFile}
             />
           )}
         </div>

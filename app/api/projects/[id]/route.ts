@@ -41,28 +41,6 @@ export async function GET(
       model: true,
       branchedFromId: true,
       branches: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
-      files: {
-        orderBy: { path: "asc" },
-        select: {
-          id: true,
-          path: true,
-          size: true,
-          revision: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-      },
-      messages: {
-        orderBy: { createdAt: "asc" },
-        take: 200,
-        select: {
-          id: true,
-          role: true,
-          content: true,
-          phase: true,
-          createdAt: true,
-        },
-      },
     },
   });
 
