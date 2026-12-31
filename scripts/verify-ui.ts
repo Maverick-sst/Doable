@@ -14,16 +14,22 @@ import { findBrowser } from "@/src/runtime/verification/evidence";
 import { seedClicker } from "./fixtures/clicker";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://127.0.0.1:3000";
-const LIMIT_MS = 60_000;
+/** Generous: four sandboxes may install packages at once. */
+const LIMIT_MS = 120_000;
 const SCHEMES = ["light", "dark"] as const;
 
 type Shoot = (name: string) => Promise<void>;
 
 async function ideaToCode(page: Page, shoot: Shoot): Promise<void> {
+  const live = page.waitForResponse((response) => response.url().endsWith("/live"));
   await page.goto(APP_URL);
   await page.getByLabel("Describe what to build").fill("Build me a counter with a reset");
   await shoot("home");
   await page.getByLabel("Send").click();
+  // 200 is a stream of changes, 204 means that pages have to poll.
+  const expected = process.env.REDIS_URL ? 200 : 204;
+  const status = (await live).status();
+  if (status !== expected) throw new Error(`Live updates answered ${status}`);
   await page.getByRole("button", { name: "Looks good, build it" }).click();
   await page.getByText("Your app is taking shape").waitFor();
   await shoot("building");

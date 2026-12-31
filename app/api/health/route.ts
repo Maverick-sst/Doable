@@ -15,6 +15,7 @@ import {
 } from "@/src/temporal/client";
 import { getWorkspaceRoot } from "@/src/runtime/workspace";
 import { cacheSnapshot } from "@/src/runtime/cache";
+import { liveUpdatesHealth } from "@/src/runtime/live";
 import { githubIntegrationHealth } from "@/src/runtime/github/health";
 
 async function checkDatabase(): Promise<{ ok: boolean; error?: string }> {
@@ -61,10 +62,11 @@ async function checkGitHub() {
 }
 
 export async function GET() {
-  const [database, temporal, github] = await Promise.all([
+  const [database, temporal, github, liveUpdates] = await Promise.all([
     checkDatabase(),
     checkTemporal(),
     checkGitHub(),
+    liveUpdatesHealth(),
   ]);
 
   const routing = routingSnapshot();
@@ -84,6 +86,7 @@ export async function GET() {
       host: getTemporalHost(),
       taskQueue: getTemporalTaskQueue(),
     },
+    liveUpdates,
     workspaceRoot: getWorkspaceRoot(),
     authMode: getAuthMode(),
     provider: providerId,

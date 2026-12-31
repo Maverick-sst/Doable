@@ -14,6 +14,7 @@ import {
 
 type Health = {
   database: { ok: boolean; error?: string };
+  liveUpdates: "off" | "ready" | "unavailable";
   temporal: { ok: boolean; error?: string; host: string; taskQueue: string };
   workspaceRoot: string;
   authMode: string;
@@ -130,6 +131,12 @@ export default function SettingsPage() {
                       ? `${health.temporal.host} · ${health.temporal.taskQueue}`
                       : health.temporal.error
                   }
+                />
+                <ServiceRow
+                  name="Live updates"
+                  ok={health.liveUpdates !== "unavailable"}
+                  off={health.liveUpdates === "off"}
+                  detail="Redis does not answer. Pages poll meanwhile."
                 />
                 <div className="flex items-center justify-between">
                   <span className="text-muted">Auth mode</span>
@@ -363,17 +370,20 @@ function ServiceRow({
   name,
   ok,
   detail,
+  off = false,
 }: {
   name: string;
   ok: boolean;
   detail?: string;
+  /** Optional and not set up, which is fine. */
+  off?: boolean;
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="text-muted">{name}</span>
       <div className="max-w-[320px] text-right">
-        <Badge tone={statusTone(ok ? "COMPLETED" : "FAILED")}>
-          {ok ? "ready" : "unavailable"}
+        <Badge tone={off ? "neutral" : statusTone(ok ? "COMPLETED" : "FAILED")}>
+          {off ? "off" : ok ? "ready" : "unavailable"}
         </Badge>
         {!ok && detail ? (
           <p className="mt-1 break-words text-[11px] text-danger">

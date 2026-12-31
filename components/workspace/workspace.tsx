@@ -407,7 +407,9 @@ export function Workspace({ projectId }: { projectId: string }) {
                   />
                 ) : null}
                 {view === "code" ? <CodePane projectId={projectId} version={version} /> : null}
-                {view === "hood" ? <HoodPane projectId={projectId} version={version} /> : null}
+                {view === "hood" ? (
+                  <HoodPane projectId={projectId} version={snapshot?.revision ?? 0} />
+                ) : null}
                 {view === "details" && snapshot ? (
                   <DetailsPane
                     projectId={projectId}

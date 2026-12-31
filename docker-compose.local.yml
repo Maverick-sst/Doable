@@ -31,6 +31,20 @@ services:
       retries: 10
     restart: unless-stopped
 
+  doable-redis:
+    # Pub/sub only: nothing is written to disk, so there is no volume.
+    image: redis:8-alpine
+    container_name: doable-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   temporal-postgresql:
     image: postgres:15-alpine
     container_name: temporal-postgresql

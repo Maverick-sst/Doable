@@ -7,9 +7,13 @@ import type { Criterion, ProjectStatus, TimelineItem, Verification } from "./typ
 const ACTIVE_POLL_MS = 2_000;
 /** A check or a deployment can start from elsewhere, such as another tab. */
 const IDLE_POLL_MS = 6_000;
+/** Changes are pushed; this only covers a message that got lost. */
+const LIVE_POLL_MS = 20_000;
 const APPROVAL = "Looks good. Build the approved plan.";
 
 interface Snapshot {
+  /** Grows with every reload, for views that load their own data. */
+  revision: number;
   name: string;
   status: ProjectStatus;
   items: TimelineItem[];
@@ -56,10 +60,17 @@ export function useProject(projectId: string): ProjectState {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("plan");
+  const [live, setLive] = useState(false);
   const loading = useRef(false);
+  const again = useRef(false);
+  const reload = useRef<() => Promise<void>>(async () => undefined);
 
   const refresh = useCallback(async (): Promise<void> => {
-    if (loading.current) return;
+    if (loading.current) {
+      // Something changed while reading, so what was read may be old.
+      again.current = true;
+      return;
+    }
     loading.current = true;
     try {
       const [project, status, timeline, checks] = await Promise.all([
@@ -70,13 +81,14 @@ export function useProject(projectId: string): ProjectState {
           `${base}/verifications`,
         ),
       ]);
-      setSnapshot({
+      setSnapshot((previous) => ({
+        revision: (previous?.revision ?? 0) + 1,
         name: project.project.name,
         status,
         items: timeline.items,
         verification: checks.verification,
         criteria: checks.criteria,
-      });
+      }));
       openTab({ id: projectId, name: project.project.name });
     } catch (cause) {
       if ((cause as { status?: number }).status === 404) {
@@ -87,8 +99,15 @@ export function useProject(projectId: string): ProjectState {
       }
     } finally {
       loading.current = false;
+      if (again.current) {
+        again.current = false;
+        setTimeout(() => void reload.current(), 0);
+      }
     }
   }, [base, projectId]);
+  useEffect(() => {
+    reload.current = refresh;
+  }, [refresh]);
 
   const post = useCallback(
     async <T,>(path: string, body?: unknown): Promise<T | null> => {
@@ -157,12 +176,41 @@ export function useProject(projectId: string): ProjectState {
 
   useEffect(() => {
     if (missing) return;
-    const timer = setInterval(
-      () => void refresh(),
-      active ? ACTIVE_POLL_MS : IDLE_POLL_MS,
-    );
+    const every = live ? LIVE_POLL_MS : active ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+    const timer = setInterval(() => void refresh(), every);
     return () => clearInterval(timer);
-  }, [active, missing, refresh]);
+  }, [active, live, missing, refresh]);
+
+  useEffect(() => {
+    if (missing) return;
+    let events: EventSource | null = null;
+    const close = (): void => {
+      events?.close();
+      events = null;
+      setLive(false);
+    };
+    // Only while visible: a browser allows few connections to one address, and
+    // tabs in the background would use them up.
+    const follow = (): void => {
+      if (document.visibilityState === "hidden") return close();
+      if (events) return;
+      events = new EventSource(`${base}/live`);
+      events.addEventListener("ready", () => {
+        setLive(true);
+        void refresh();
+      });
+      events.addEventListener("changed", () => void refresh());
+      // The browser reconnects by itself unless live updates are off.
+      events.addEventListener("error", () => setLive(false));
+    };
+    const first = setTimeout(follow, 0);
+    document.addEventListener("visibilitychange", follow);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener("visibilitychange", follow);
+      events?.close();
+    };
+  }, [base, missing, refresh]);
 
   const shownPending = useMemo(() => {
     const last = items?.findLast((item) => item.kind === "message" && item.role === "user");

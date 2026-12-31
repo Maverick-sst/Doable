@@ -15,6 +15,14 @@ jobs:
       NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
       MODEL_PROVIDER: ollama
       OLLAMA_BASE_URL: http://127.0.0.1:11434
+      REDIS_URL: redis://127.0.0.1:6379
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s
+          --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -105,11 +113,18 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U doable" --health-interval 2s
           --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s
+          --health-timeout 5s --health-retries 20
     env:
       AUTH_MODE: local
       DATABASE_DRIVER: pg
       DATABASE_URL: postgresql://doable:doable@127.0.0.1:5432/doable
       TEMPORAL_HOST: 127.0.0.1:7233
+      REDIS_URL: redis://127.0.0.1:6379
       SANDBOX_ADAPTER: local
       SANDBOX_ENABLED: ${{ matrix.sandbox }}
     steps:

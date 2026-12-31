@@ -1,5 +1,6 @@
 import path from "node:path";
 import { NativeConnection, Worker } from "@temporalio/worker";
+import { announceChanges } from "./activities/announce";
 import * as greetActivities from "./activities/greetActivity";
 import * as pilotActivities from "./activities/pilotActivity";
 import * as deployActivities from "./activities/deployActivities";
@@ -52,6 +53,7 @@ async function run() {
       ...verificationActivities,
       ...deployActivities,
     },
+    interceptors: { activity: [announceChanges] },
     taskQueue,
     namespace,
   });
