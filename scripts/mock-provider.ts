@@ -171,6 +171,22 @@ function changePlan() {
   };
 }
 
+/** Deploy drill: a missing setting is a config fault, anything else is code. */
+function deployDiagnosis(messages: Message[]) {
+  const log = messages.map((message) => message.content ?? "").join("\n");
+  return log.includes("Error: APP_MODE is required")
+    ? {
+        rootCause: "The server stops because APP_MODE is not set",
+        owner: "config",
+        config: { env: { APP_MODE: "live" } },
+      }
+    : {
+        rootCause: "The server throws while starting",
+        owner: "code",
+        suggestedChange: "Remove the throw at the top of server.mjs",
+      };
+}
+
 const MOCK_FILES = {
   SCAFFOLD: {
     path: "package.json",
@@ -207,6 +223,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Backend Engineer")) return "BACKEND";
   if (system.includes("Senior Repair Engineer")) return "REPAIR";
   if (system.includes("You are a QA Engineer")) return "QA";
+  if (system.includes("You are a Deployment Engineer")) return "DEPLOYER";
   return "UNKNOWN";
 }
 
@@ -447,6 +464,8 @@ function chatResponse(messages: Message[]) {
             ? executionPlan()
             : kind === "CHANGE_PLANNER"
               ? changePlan()
+              : kind === "DEPLOYER"
+                ? deployDiagnosis(messages)
             : { error: "unknown node" };
 
   return {

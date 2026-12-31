@@ -18,7 +18,8 @@ export type AgentType =
   | "FRONTEND_ENG"
   | "BACKEND_ENG"
   | "REPAIR_ENG"
-  | "QA_ENG";
+  | "QA_ENG"
+  | "DEPLOYER";
 
 /** Declarative capabilities: what the agent may request. Never executes. */
 export type AgentCapability =

@@ -125,6 +125,16 @@ const CONTEXT_CONTRACTS: NodeContextContract[] = [
       includeMessageHistory: false,
     },
   },
+  {
+    // Its prompt carries the stage log and configuration; see deploy/diagnose.ts.
+    nodeType: NodeType.DEPLOYER,
+    context: {
+      consumedArtifactTypes: [],
+      includeFileTree: true,
+      includeVectorSearch: false,
+      includeMessageHistory: false,
+    },
+  },
 ];
 
 function buildNodeConfig({

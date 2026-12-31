@@ -217,6 +217,21 @@ They can edit the existing files the plan names and add new ones; everything
 else is read-only. QA then rechecks all criteria, including the ones the change
 added. A change cannot start while a check or repair is running.
 
+### Deploying
+
+The Deploy tab puts a version that passed verification live on this machine at
+a fixed `http://127.0.0.1:<port>/` address. Approval covers the exact files you
+see. A new version is built and checked next to the live one and takes over only
+when it works. The last three versions can be restored without a rebuild.
+
+If a deployment fails, a deployer agent reads the log. It corrects deployment
+settings itself; for a fault in the code it explains the cause and offers a
+change request. Deployed apps keep running when the worker stops and are started
+again after a reboot, once the worker runs. They have no internet access and no
+database server; files in `DATA_DIR` survive new versions. This needs Linux with
+bubblewrap and systemd user services. Other targets (Docker, Kubernetes, AWS)
+are not implemented.
+
 Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
 default 2). Only a fresh `PASSED` report marks the workspace verified.
 

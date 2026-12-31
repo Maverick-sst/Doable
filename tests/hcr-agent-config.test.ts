@@ -11,6 +11,7 @@ import {
   FRONTEND_ENGINEER_SYSTEM_PROMPT,
   BACKEND_ENGINEER_SYSTEM_PROMPT,
   CHANGE_PLANNER_SYSTEM_PROMPT,
+  DEPLOYER_SYSTEM_PROMPT,
   QA_SYSTEM_PROMPT,
   REPAIR_ENGINEER_SYSTEM_PROMPT,
 } from "@/src/cognition/prompts";
@@ -44,6 +45,7 @@ const EXPECTED_AGENTS: AgentType[] = [
   "BACKEND_ENG",
   "REPAIR_ENG",
   "QA_ENG",
+  "DEPLOYER",
 ];
 
 const PROMPTS: Record<AgentType, string> = {
@@ -57,6 +59,7 @@ const PROMPTS: Record<AgentType, string> = {
   BACKEND_ENG: BACKEND_ENGINEER_SYSTEM_PROMPT,
   REPAIR_ENG: REPAIR_ENGINEER_SYSTEM_PROMPT,
   QA_ENG: QA_SYSTEM_PROMPT,
+  DEPLOYER: DEPLOYER_SYSTEM_PROMPT,
 };
 
 const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
@@ -70,6 +73,7 @@ const NODE_FOR_AGENT: Record<AgentType, NodeType> = {
   BACKEND_ENG: NodeType.BACKEND_ENG,
   REPAIR_ENG: NodeType.REPAIR,
   QA_ENG: NodeType.QA,
+  DEPLOYER: NodeType.DEPLOYER,
 };
 
 describe("Agent catalog (§5A/§5G stable state)", () => {
@@ -175,6 +179,7 @@ describe("Tool eligibility (names only, catalog never loaded)", () => {
       "PRD_REVIEWER",
       "STAFF_ENGINEER",
       "CHANGE_PLANNER",
+      "DEPLOYER",
     ] as AgentType[]) {
       const config = await agentConfigProvider.resolve({ agentType });
       expect(config.toolPolicy.eligibleTools).toEqual([]);
@@ -215,6 +220,7 @@ describe("Model policy (preferences only, no provider)", () => {
       BACKEND_ENG: "implementation",
       REPAIR_ENG: "implementation",
       QA_ENG: "reasoning",
+      DEPLOYER: "reasoning",
     };
     for (const agentType of EXPECTED_AGENTS) {
       const config = await agentConfigProvider.resolve({ agentType });

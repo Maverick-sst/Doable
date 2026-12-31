@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "./app-shell";
+import { DeployPanel } from "./deploy-panel";
 import { GitHubPanel } from "./github-panel";
 import {
   Badge,
@@ -173,11 +174,12 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-type Tab = "discovery" | "build" | "artifacts" | "files" | "github";
+type Tab = "discovery" | "build" | "deploy" | "artifacts" | "files" | "github";
 
 const tabs: Array<{ id: Tab; label: string }> = [
   { id: "discovery", label: "Discovery" },
   { id: "build", label: "Build" },
+  { id: "deploy", label: "Deploy" },
   { id: "artifacts", label: "Artifacts" },
   { id: "files", label: "Files" },
   { id: "github", label: "GitHub" },
@@ -764,6 +766,16 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             </CardBody>
           </Card>
         </div>
+      ) : null}
+
+      {tab === "deploy" ? (
+        <DeployPanel
+          projectId={projectId}
+          onRequestChange={(prompt) => {
+            setChangePrompt(prompt);
+            setTab("build");
+          }}
+        />
       ) : null}
 
       {tab === "build" ? (

@@ -43,6 +43,7 @@ enum WorkflowType {
   HCR
   VERIFICATION
   REPAIR
+  DEPLOYMENT
 }
 
 enum WorkflowStatus {
@@ -78,6 +79,7 @@ enum NodeType {
   TEST_DESIGNER
   QA
   REPAIR
+  DEPLOYER
 }
 
 enum ArtifactType {
@@ -88,6 +90,7 @@ enum ArtifactType {
   EXECUTION_PLAN
   VERIFICATION_REPORT
   CHANGE_PLAN
+  DEPLOY_DIAGNOSIS
 }
 
 enum ToolCallStatus {
@@ -176,6 +179,7 @@ model Project {
   githubLink    ProjectGitHubLink?
   githubPushes  GitHubPush[]
   criteria       AcceptanceCriterion[]
+  deployments    Deployment[]
 
   @@index([userId, status])
 }
@@ -435,6 +439,39 @@ model GitHubPush {
 
   @@index([projectId, createdAt])
   @@index([userId, createdAt])
+}
+
+enum DeploymentStatus {
+  RUNNING
+  LIVE
+  SUPERSEDED
+  FAILED
+  STOPPED
+}
+
+/// One attempt to put an approved snapshot live, or to bring an old one back.
+model Deployment {
+  id            String           @id @default(cuid())
+  projectId     String
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Deployment whose files this one runs: itself, or the one rolled back to.
+  releaseId     String
+  /// The project id while RUNNING, so a project has one deployment at a time.
+  activeKey     String?          @unique
+  status        DeploymentStatus @default(RUNNING)
+  target        String
+  /// The exact snapshot the user approved.
+  snapshotHash  String
+  config        Json
+  stages        Json
+  url           String?
+  /// config, code or platform, once a failure was diagnosed.
+  faultOwner    String?
+  failureReason String?          @db.Text
+  createdAt     DateTime         @default(now())
+  finishedAt    DateTime?
+
+  @@index([projectId, createdAt])
 }
 
 enum CriterionStatus {

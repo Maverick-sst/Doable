@@ -111,6 +111,14 @@ const SOURCES: DefinitionSource[] = [
     outputContract: TOOL_OUTPUT,
     eligibleTools: QA_TOOL_NAMES,
   },
+  {
+    agentId: "deployer",
+    agentType: "DEPLOYER",
+    nodeType: NodeType.DEPLOYER,
+    taskProfile: "reasoning",
+    outputContract: STRUCTURED_OUTPUT(ArtifactType.DEPLOY_DIAGNOSIS),
+    eligibleTools: [],
+  },
 ];
 
 function capabilitiesFor(source: DefinitionSource): AgentCapability[] {

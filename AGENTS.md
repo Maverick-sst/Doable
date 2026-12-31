@@ -39,6 +39,7 @@ actually varies across it. Apply the deletion test before extracting a module.
 - `src/runtime/artifacts` — the only artifact write path.
 - `src/runtime/files` — DB metadata + workspace bytes + embeddings.
 - `src/runtime/workspace` — path safety, atomic writes, manifest, ZIP export.
+- `src/runtime/deploy` — the only way to put a snapshot live, stop or restore it.
 - `src/temporal/runtime.ts` — the only build-start/cancel/retry boundary.
 - `src/hcr/context-engine` — retrieval plus pure assembly. No Inngest.
 - `src/cognition/node-executor.ts` — bounded node execution; no orchestration
