@@ -1,5 +1,5 @@
 import { getTemporalClient, getTemporalTaskQueue } from "./client";
-import { memoryCurationWorkflow } from "./workflows/memoryCurationWorkflow";
+import type { memoryCurationWorkflow } from "./workflows/memoryCurationWorkflow";
 import type { MemoryCurationWorkflowInput } from "./contracts/memory";
 
 const MEMORY_WORKFLOW_TIMEOUT = "30 minutes";
@@ -25,7 +25,7 @@ export async function startMemoryCurationWorkflow(
   }`;
 
   try {
-    await client.workflow.start(memoryCurationWorkflow, {
+    await client.workflow.start<typeof memoryCurationWorkflow>("memoryCurationWorkflow", {
       taskQueue: getTemporalTaskQueue(),
       workflowId,
       workflowExecutionTimeout: MEMORY_WORKFLOW_TIMEOUT,

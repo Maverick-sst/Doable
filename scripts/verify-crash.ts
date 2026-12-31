@@ -31,7 +31,7 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 function startWorker(): ChildProcess {
-  return spawn("bun", ["src/temporal/worker.ts"], { stdio: "ignore" });
+  return spawn("scripts/worker.sh", [], { stdio: "ignore" });
 }
 
 async function until<T>(

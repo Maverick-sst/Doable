@@ -33,6 +33,10 @@ export function getTemporalConnectionOptions(): {
 /**
  * A single lazy connection per process. Routes and workers must go through
  * this boundary instead of constructing their own clients.
+ *
+ * Start workflows by name, `workflow.start<typeof x>("x", …)`, never by passing
+ * the function: a production build renames functions, and Temporal would be
+ * asked for a workflow that does not exist.
  */
 export function getTemporalClient(): Client {
   if (cachedClient) return cachedClient;

@@ -242,6 +242,15 @@ describe("Capability and configuration filters", () => {
     });
   });
 
+  test("the configured model comes before its fallbacks", () => {
+    withEnvRestored(() => {
+      process.env.MODEL_FALLBACKS = "ollama:fallback-model";
+      const decision = routeModel({ taskProfile: "reasoning" });
+      expect(decision.modelId).toBe("ollama:local-test");
+      expect(decision.candidates[1].id).toBe("ollama:fallback-model");
+    });
+  });
+
   test("fallback list is honoured when the preferred model is unavailable", () => {
     withEnvRestored(() => {
       process.env.MODEL_FALLBACKS = "ollama:fallback-model";
@@ -358,6 +367,21 @@ describe("Dispatch and egress", () => {
     });
   });
 
+  test("a remote provider nobody selected is never a fallback", () => {
+    withEnvRestored(() => {
+      process.env.MODEL_PROVIDER = "runanywhere";
+      process.env.RUNANYWHERE_API_KEY = "test-key";
+      process.env.OPENROUTER_API_KEY = "test-key";
+      const reason = (): string | undefined =>
+        routeModel({ taskProfile: "reasoning" }).candidates.find(
+          (candidate) => candidate.providerId === "openrouter",
+        )?.reason;
+      expect(reason()).toBe("not_selected");
+      process.env.MODEL_FALLBACKS = "openrouter:some-model";
+      expect(reason()).toBe("eligible");
+    });
+  });
+
   test("status snapshot reports an unroutable local-only environment", () => {
     withEnvRestored(() => {
       process.env.OPENROUTER_API_KEY = "test-key";
@@ -389,6 +413,7 @@ describe("Error taxonomy", () => {
     expect(classifyProviderError(new Error("API key is not configured"))).toBe(
       "auth",
     );
+    expect(classifyProviderError(new Error("This API key has expired."))).toBe("auth");
     expect(classifyProviderError(new Error("HTTP 503"))).toBe("server");
     expect(classifyProviderError(new Error("HTTP 400 invalid request"))).toBe(
       "invalid_request",

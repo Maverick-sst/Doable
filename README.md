@@ -63,7 +63,7 @@ Local Inter and JetBrains Mono font files are bundled under `public/fonts/`.
 | Layer | Technology |
 |---|---|
 | Web | Next.js 16 App Router, React 19, Tailwind CSS 4 |
-| Runtime | Bun 1.3, Node 20.9+ |
+| Runtime | Bun 1.3 (scripts, tests), Node 22.9+ (app, worker) |
 | Data | Prisma 7, Postgres 16 with `pgvector` |
 | Orchestration | Temporal TypeScript SDK |
 | Auth | Local mode by default; optional hosted Clerk adapter |
@@ -74,7 +74,7 @@ Local Inter and JetBrains Mono font files are bundled under `public/fonts/`.
 ## Prerequisites
 
 - **Bun** 1.1+ (`bun.lock` is canonical).
-- **Node** 20.9+.
+- **Node** 22.9+.
 - **Docker** for the bundled Postgres and Temporal services, unless you provide
   your own.
 - **Postgres 16+ with the `vector` extension** if not using the compose file.
@@ -232,6 +232,14 @@ database server; files in `DATA_DIR` survive new versions. This needs Linux with
 bubblewrap and systemd user services. Other targets (Docker, Kubernetes, AWS)
 are not implemented.
 
+### Evals
+
+`bun run eval evals/notes.json` builds one app with the configured model, then
+changes it several times. Each phase is scored half on the acceptance criteria
+QA saw working in a browser, and half on code: builds the first time, passes its
+own tests, needs no repair. Scores, tokens and time go to `.doable/evals`. It
+needs a running worker and costs whatever your model costs.
+
 Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
 default 2). Only a fresh `PASSED` report marks the workspace verified.
 
@@ -248,7 +256,7 @@ Start from `.env.example`. The most important groups are:
 | `TEMPORAL_HOST` / `TEMPORAL_TASK_QUEUE` | Temporal endpoint and worker queue. |
 | `MODEL_PROVIDER` | `ollama`, `openrouter`, or `runanywhere`. |
 | `MODEL_LOCAL_ONLY` | Fail closed instead of selecting any remote candidate. |
-| `MODEL_FALLBACKS` | Ordered `provider:model` fallbacks. |
+| `MODEL_FALLBACKS` | Ordered `provider:model` fallbacks. A remote provider that is neither selected nor listed here is never used, for chat or embeddings, even if its key is set. |
 | `NODE_BUDGET_*` / `NODE_MAX_ITERATIONS` | Bounded agent execution. |
 | `CONTEXT_TOKEN_BUDGET` | Assembled-context ceiling. |
 | `CACHE_*` | Derived-cache size, TTL, and disable switch. |
@@ -423,7 +431,7 @@ public/fonts/         Bundled Inter and JetBrains Mono
 | `bun run prisma:validate` | Validate the Prisma schema |
 | `bun run prisma:generate` | Generate the Prisma client |
 | `bun run prisma:migrate` | Create/apply a local dev migration |
-| `bun run temporal:worker` | Start the Temporal worker |
+| `bun run temporal:worker` | Build the Temporal worker and run it on Node |
 | `bun run temporal:up` / `temporal:down` | Start/stop local services |
 | `bun run health` | CLI health check |
 

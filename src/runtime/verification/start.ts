@@ -5,7 +5,7 @@ import {
   buildVerificationWorkflowId,
   type VerificationWorkflowInput,
 } from "@/src/temporal/contracts/verification";
-import { verificationWorkflow } from "@/src/temporal/workflows/verificationWorkflow";
+import type { verificationWorkflow } from "@/src/temporal/workflows/verificationWorkflow";
 import { VERIFICATION_WORKFLOW_TIMEOUT } from "@/src/temporal/workflow-timeouts";
 import { resolveRepairMaxAttempts } from "@/src/runtime/budgets";
 
@@ -105,7 +105,7 @@ export async function startVerification(
   try {
     const client = getTemporalClient();
     const temporalWorkflowId = buildVerificationWorkflowId(report.id);
-    await client.workflow.start(verificationWorkflow, {
+    await client.workflow.start<typeof verificationWorkflow>("verificationWorkflow", {
       taskQueue: getTemporalTaskQueue(),
       workflowId: temporalWorkflowId,
       workflowExecutionTimeout: VERIFICATION_WORKFLOW_TIMEOUT,

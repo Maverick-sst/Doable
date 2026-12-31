@@ -1,6 +1,6 @@
 import type { Deployment } from "@prisma/client";
 import { getTemporalClient, getTemporalTaskQueue } from "@/src/temporal/client";
-import { deployWorkflow } from "@/src/temporal/workflows/deployWorkflow";
+import type { deployWorkflow } from "@/src/temporal/workflows/deployWorkflow";
 import { DEPLOY_WORKFLOW_TIMEOUT } from "@/src/temporal/workflow-timeouts";
 import { failDeployment } from "./index";
 
@@ -14,7 +14,7 @@ export class DeployStartError extends Error {
 /** The only place that hands an approved deployment to Temporal. */
 export async function startDeployment(deployment: Deployment): Promise<void> {
   try {
-    await getTemporalClient().workflow.start(deployWorkflow, {
+    await getTemporalClient().workflow.start<typeof deployWorkflow>("deployWorkflow", {
       taskQueue: getTemporalTaskQueue(),
       workflowId: `deploy-${deployment.id}`,
       workflowExecutionTimeout: DEPLOY_WORKFLOW_TIMEOUT,

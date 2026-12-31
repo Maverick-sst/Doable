@@ -20,6 +20,7 @@ export function classifyProviderError(error: unknown): ProviderErrorCategory {
     message.includes("api key") ||
     message.includes("not configured") ||
     message.includes("unauthorized") ||
+    message.includes("expired") ||
     message.includes("401") ||
     message.includes("403")
   ) {

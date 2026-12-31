@@ -25,7 +25,10 @@ Browser workspace
 ```
 
 Temporal is the only orchestrator. Inngest code, registration, package, and
-embedding job have been removed. File embeddings now run through
+embedding job have been removed.
+The worker is built with Bun and runs on Node (`scripts/worker.sh`). Bun 1.3.11
+closes unrelated file descriptors after starting a program with extra pipes, as
+Playwright starts Chrome: 14 of 84 were lost, and none of 96 on Node. File embeddings now run through
 `src/runtime/embeddings` and degrade gracefully.
 
 ## Deep module seams
@@ -228,10 +231,12 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
   from `MODEL_CONTEXT_WINDOW` or per-provider overrides; model lists,
   fallbacks, and profile routes come from env.
 - `routeModel()` is deterministic: explicit request, task profile
-  (`reasoning`/`planning`/`implementation`), `MODEL_FALLBACKS`, provider
-  default, catalog. Each candidate carries `eligible` plus a reason
+  (`reasoning`/`planning`/`implementation`) or the provider default when no
+  profile route is set, `MODEL_FALLBACKS`, provider default, catalog. Each candidate carries `eligible` plus a reason
   (`local_only`, `unconfigured`, `tools`, `json`, `context_window`,
-  `circuit_open`, `fallback_disabled`).
+  `circuit_open`, `fallback_disabled`, `not_selected`).
+- A remote provider that is neither selected nor in `MODEL_FALLBACKS` is
+  `not_selected`: a key in the environment is not permission to send it data.
 - `MODEL_LOCAL_ONLY=true` drops every remote candidate before selection. It
   also overrides a remote `MODEL_PROVIDER`, and an environment with no local
   endpoint fails closed with `NoEligibleModelError` instead of emitting to
@@ -353,12 +358,36 @@ Not run: a real model on the new graph, the Kubernetes sandbox, a browser path.
   preview, screenshot, browser-unavailable, and repair-changed states while
   polling a RUNNING report every three seconds.
 
+## Production build and evals (v1.3 P7, 2026-12-31)
+
+- Workflows are started by name. `next build` renames functions, so passing the
+  function made every build started from the production app hang forever.
+- `scripts/verify-app.ts` drives the production build over HTTP: idea →
+  discovery → build → export, then check → change → check → deploy → delete.
+- PRD criteria must be reachable by clicking, typing and reloading. Before, a
+  real model wrote 30, many about code; QA could never confirm those.
+- QA records `cannot_check` for conditions a user cannot create, and may not
+  guess URLs. A real model spent dozens of turns inventing query parameters.
+- `scripts/eval.ts` scores phased prompts on one app.
+
+Real run of `evals/notes.json` on `deepseek-v4.1-flash-1017` (RunAnywhere), for
+every agent. Local sandbox, one run, so an indication and not a benchmark:
+
+| Phase | Score | Time | Tokens |
+|---|---|---|---|
+| Build the notes app | 100% (8 of 8 criteria) | 6.2 min | 876,254 |
+| Add a live note count | 100% | 2.2 min | 126,291 |
+| Add search as you type | 100% | 2.9 min | 263,510 |
+
+No phase needed a repair. 79% of prompt tokens came from the provider's cache.
+The three phases cost at most $0.16 at list prices.
+
 ## Not yet verified
 
-
-- Real Ollama/OpenRouter model quality and latency.
-- Browser-level E2E (the API golden path is verified; the UI is built but not
-  driven by Playwright yet).
+- Real model quality beyond one small notes app (see Evals below), and any real
+  model as change planner on a larger codebase or as deployer.
+- The UI in CI. It was driven by hand in a browser: discovery, change, check and
+  deploy. CI covers the same routes over HTTP (`verify-app`).
 - Durable cache behavior against a real Postgres and under multi-process
   workers; unit tests and the drill use the in-memory adapter.
 - The Kubernetes sandbox on a live cluster. Verify → repair → re-verify is
@@ -369,7 +398,7 @@ These are the next verification gates; do not claim them until they run.
 
 ## Known remaining work
 
-- Integration and Temporal test suites.
+- Docker, Kubernetes and ECR/EKS deploy targets.
 - Live Kubernetes sandbox drill (image build, Calico egress proof, preview,
   screenshot, bounded repair) on the Vite fixture.
 - Vision-driven repair: screenshot bytes are captured, but model messages are
