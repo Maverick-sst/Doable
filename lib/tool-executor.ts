@@ -19,6 +19,8 @@ import {
   executeGitHubReadTool,
   isGitHubReadTool,
 } from "@/src/runtime/github/tools";
+import { callMcpTool, isMcpTool } from "@/src/runtime/mcp/tools";
+import { loadSkill, SKILL_TOOL } from "@/src/runtime/skills";
 
 const CreateFileArgs = z.object({
   path: PathSchema,
@@ -47,6 +49,11 @@ const RecordResultArgs = z.object({
   criterion: z.string().min(2).max(10),
   outcome: z.enum(CRITERION_OUTCOMES),
   observed: z.string().trim().min(10).max(4_000),
+});
+
+const LoadSkillArgs = z.object({
+  name: z.string().min(1).max(64),
+  file: z.string().min(1).max(500).optional(),
 });
 
 const PathArgs = z.object({ path: PathSchema });
@@ -90,6 +97,7 @@ export function toolCallSubject(toolName: string, args: ToolArgs): string | null
     browser_act: [text("action"), text("value")].filter(Boolean).join(" "),
     record_result: [text("criterion"), text("outcome")].filter(Boolean).join(" "),
     mark_complete: text("summary"),
+    [SKILL_TOOL]: text("name"),
   }[toolName];
   return subject ? subject.slice(0, MAX_SUBJECT_CHARS) : null;
 }
@@ -197,15 +205,21 @@ export async function executeToolWithAudit(
     where: { idempotencyKey },
   });
 
-  const githubTool = isGitHubReadTool(toolName);
+  // What these return belongs to someone else: only its size is stored.
+  const outsideTool = isGitHubReadTool(toolName) || isMcpTool(toolName);
   // Stored results are truncated, and these change nothing: run them again.
   const readOnly =
-    githubTool || toolName === "read_file" || toolName === "run_check";
+    isGitHubReadTool(toolName) ||
+    toolName === "read_file" ||
+    toolName === "run_check" ||
+    toolName === SKILL_TOOL;
   const replayedSuccess = previous?.status === "SUCCEEDED" && readOnly;
 
   if (previous?.status === "SUCCEEDED" && !readOnly) {
     return {
-      content: previous.result ?? "",
+      content: outsideTool
+        ? "This call already succeeded. Its answer was not kept."
+        : (previous.result ?? ""),
       audit: { tool: toolName, status: "ok", replayed: true },
     };
   }
@@ -246,6 +260,7 @@ export async function executeToolWithAudit(
       executionId,
       nodeId,
       idempotencyKey,
+      cutOff: previous?.status === "STARTED",
     });
 
     const failed = result.audit.status === "error";
@@ -255,7 +270,7 @@ export async function executeToolWithAudit(
         where: { idempotencyKey },
         data: {
           status: failed ? "FAILED" : "SUCCEEDED",
-          result: (githubTool ? auditJson : result.content).slice(
+          result: (outsideTool ? auditJson : result.content).slice(
             0,
             MAX_STORED_RESULT_CHARS,
           ),
@@ -297,6 +312,8 @@ async function dispatchTool(input: {
   executionId: string;
   nodeId: string;
   idempotencyKey: string;
+  /** An earlier attempt began this call and never reported back. */
+  cutOff: boolean;
 }): Promise<ToolExecutionResult> {
   const { toolName, args, projectId, userId, executionId, nodeId, idempotencyKey } =
     input;
@@ -314,7 +331,14 @@ async function dispatchTool(input: {
     };
   }
 
+  if (isMcpTool(toolName)) return callMcpTool(toolName, args, !input.cutOff);
+
   switch (toolName) {
+    case SKILL_TOOL: {
+      const parsed = parseArgs(LoadSkillArgs, args);
+      if (typeof parsed === "string") return builtinResult(toolName, parsed);
+      return builtinResult(toolName, await loadSkill(parsed.name, parsed.file));
+    }
     case "create_file": {
       const parsed = parseArgs(CreateFileArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);

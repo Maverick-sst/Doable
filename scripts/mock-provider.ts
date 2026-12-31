@@ -243,7 +243,9 @@ function failureLimit(): number {
   return Number.POSITIVE_INFINITY;
 }
 
-function chatResponse(messages: Message[]) {
+type Tool = { function?: { name?: string } };
+
+function chatResponse(messages: Message[], tools: Tool[] = []) {
   const kind = nodeKind(messages);
   const toolResults = messages.filter((message) => message.role === "tool").length;
   // Extra files an engineer writes before finishing, for the crash drill.
@@ -334,6 +336,19 @@ function chatResponse(messages: Message[]) {
     ];
     const step = steps[Math.min(toolResults, steps.length - 1)];
     return { message: { content: "", tool_calls: [{ function: step }] } };
+  }
+
+  // Extensions drill: try each tool the user added once.
+  if (kind === "FRONTEND") {
+    const used = JSON.stringify(messages.map((message) => message.tool_calls));
+    const extra = tools
+      .map((tool) => tool.function?.name ?? "")
+      .find((name) => /^(load_skill|mcp__drill__)/.test(name) && !used.includes(name));
+    if (extra) {
+      const args = extra === "load_skill" ? { name: "drill" } : { word: "hi" };
+      const call = { name: extra, arguments: JSON.stringify(args) };
+      return { message: { content: "", tool_calls: [{ function: call }] } };
+    }
   }
 
   // Steering drill: create the files the user asked for while it worked.
@@ -508,8 +523,8 @@ const server = createServer((request, response) => {
 
     if (request.url === "/api/chat") {
       try {
-        const parsed = JSON.parse(body) as { messages?: Message[] };
-        const result = chatResponse(parsed.messages ?? []);
+        const parsed = JSON.parse(body) as { messages?: Message[]; tools?: Tool[] };
+        const result = chatResponse(parsed.messages ?? [], parsed.tools);
         const delayMs = Number(process.env.MOCK_DELAY_MS ?? 0);
         setTimeout(() => response.end(JSON.stringify(result)), delayMs);
       } catch {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { McpSettings, SkillSettings } from "@/components/extensions-settings";
 import { GitHubSettings } from "@/components/github-settings";
 import {
   Badge,
@@ -99,8 +100,7 @@ export default function SettingsPage() {
           Settings
         </h1>
         <p className="mt-1.5 max-w-2xl text-[12.5px] leading-5 text-muted">
-          Local-first configuration. Secrets are read from the environment and
-          never displayed here.
+          Everything stays on this machine. Saved keys are never displayed.
         </p>
       </div>
 
@@ -152,6 +152,8 @@ export default function SettingsPage() {
         </Card>
 
         <GitHubSettings />
+        <McpSettings />
+        <SkillSettings />
 
         <Card>
           <CardHeader

@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuthMode } from "./mode";
+
+export { getAuthMode, type AuthMode } from "./mode";
 
 /**
  * Authentication seam.
@@ -8,8 +11,6 @@ import { prisma } from "@/lib/prisma";
  * machine, no network identity provider in the critical path. Hosted mode is
  * intentionally a separate adapter and is not enabled by default.
  */
-export type AuthMode = "local" | "hosted";
-
 export type DbUser = {
   id: string;
   clerkId: string;
@@ -23,10 +24,6 @@ export type AuthResult =
 
 const LOCAL_CLERK_ID = "local-user";
 const LOCAL_EMAIL = "local@doable.local";
-
-export function getAuthMode(): AuthMode {
-  return process.env.AUTH_MODE === "hosted" ? "hosted" : "local";
-}
 
 export function isLocalMode(): boolean {
   return getAuthMode() === "local";

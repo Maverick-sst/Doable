@@ -87,6 +87,36 @@ model call and every later step, including checks and repairs, and the
 conversation shows who read them. An agent cannot finish while a note is unread.
 Notes cannot widen a change: files outside its plan stay read-only.
 
+## MCP servers
+
+Engineers can use tools from [MCP](https://modelcontextprotocol.io) servers. Add
+a server by its address under Settings, or in `$DOABLE_HOME/mcp.json`, which uses
+the format other tools use:
+
+```json
+{
+  "mcpServers": {
+    "docs": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" } },
+    "issues": { "command": "npx", "args": ["-y", "some-mcp-server"], "allow": ["create_issue"] }
+  }
+}
+```
+
+- Tools the server marks as read-only are on. Any other tool is off until its
+  name is in `allow`.
+- A server that is a command runs on this machine with your rights, outside the
+  sandbox. It gets the environment you list, not Doable's keys.
+- `${NAME}` is taken from the environment. A server that does not answer is left
+  out of the run. Answers are not stored, only their size.
+- Servers that need an interactive sign-in (OAuth) are not supported yet.
+
+## Skills
+
+A skill is a folder with a `SKILL.md` in `$DOABLE_HOME/skills`: a `name`, a
+`description`, then instructions. Engineers see the descriptions and load a skill
+when a task calls for it, along with other files in its folder. `SKILLS_DIRS`
+adds folders, such as the skills of another agent.
+
 ## Changing a finished app
 
 Once a build has finished, a new prompt is a change. A change planner reads the

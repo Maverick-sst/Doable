@@ -25,7 +25,8 @@ const EXCLUDED_SEGMENTS = new Set([
   "coverage",
 ]);
 
-function getDoableHome(): string {
+/** Everything Doable keeps on this machine besides the database. */
+export function getDoableHome(): string {
   const configured = process.env.DOABLE_HOME;
   return configured
     ? path.resolve(configured)

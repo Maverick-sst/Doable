@@ -15,7 +15,6 @@ import { createArtifact } from "@/src/runtime/artifacts/create-artifact";
 import { executeToolWithAudit } from "@/lib/tool-executor";
 import { tools } from "@/lib/tools";
 import {
-  GITHUB_READ_TOOL_NAMES,
   githubToolDefinitions,
   hasGitHubReadAccess,
 } from "@/src/runtime/github/tools";
@@ -33,6 +32,8 @@ import type { RouteRequirements, ToolDefinition } from "@/src/providers";
 import { assertModelTokenBudget } from "@/src/runtime/model-budget";
 import { checksAvailable } from "@/src/runtime/checks";
 import { markNotesRead, mustHold, steeringNotes } from "@/src/runtime/control";
+import { mcpToolsForAgents } from "@/src/runtime/mcp/tools";
+import { listSkills, skillTool } from "@/src/runtime/skills";
 import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
@@ -402,6 +403,26 @@ async function markNodeIncomplete(
   }
 }
 
+/** What the user connected beyond the built-in tools. */
+async function extensionTools(
+  projectId: string,
+  userId: string,
+): Promise<{ definitions: ToolDefinition[]; unavailable: string[] }> {
+  const [github, mcp, skills] = await Promise.all([
+    hasGitHubReadAccess(projectId, userId).catch(() => false),
+    mcpToolsForAgents(),
+    listSkills(),
+  ]);
+  return {
+    definitions: [
+      ...(github ? githubToolDefinitions : []),
+      ...(skills.length > 0 ? [skillTool(skills)] : []),
+      ...mcp.definitions,
+    ],
+    unavailable: mcp.unavailable,
+  };
+}
+
 export async function executeNode(
   input: ExecuteNodeInput,
 ): Promise<ExecuteNodeResult> {
@@ -453,29 +474,26 @@ export async function executeNode(
 
   let effectiveConfig = agentConfig;
   let availableTools: readonly ToolDefinition[] = tools;
+  let unavailableServers: string[] = [];
   if (nodeConfig.outputMode === "tool_calls") {
     // Never offer a tool that cannot run here.
     if (!(await checksAvailable())) {
       availableTools = tools.filter((tool) => tool.function.name !== "run_check");
     }
-    let githubEnabled = false;
-    try {
-      githubEnabled = await hasGitHubReadAccess(projectId, input.userId);
-    } catch {
-      githubEnabled = false;
-    }
-    if (githubEnabled && nodeConfig.usesFileTools) {
+    if (nodeConfig.usesFileTools) {
+      const extra = await extensionTools(projectId, input.userId);
+      availableTools = [...availableTools, ...extra.definitions];
+      unavailableServers = extra.unavailable;
       effectiveConfig = {
         ...agentConfig,
         toolPolicy: {
           ...agentConfig.toolPolicy,
           eligibleTools: [
             ...agentConfig.toolPolicy.eligibleTools,
-            ...GITHUB_READ_TOOL_NAMES,
+            ...extra.definitions.map((tool) => tool.function.name),
           ],
         },
       };
-      availableTools = [...availableTools, ...githubToolDefinitions];
     }
   }
 
@@ -505,6 +523,14 @@ export async function executeNode(
       agentConfigHash,
     },
   });
+  if (unavailableServers.length > 0) {
+    runningEvents.push({
+      executionId,
+      nodeId,
+      type: "mcp.unavailable",
+      payload: { servers: unavailableServers },
+    });
+  }
   await prisma.runtimeEvent.createMany({ data: runningEvents });
 
   let artifactId: string | null = null;

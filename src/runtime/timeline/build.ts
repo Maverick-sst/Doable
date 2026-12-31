@@ -98,6 +98,7 @@ const LABELS: Record<string, string> = {
   browser_open: "Opened",
   browser_act: "Used the app",
   record_result: "Recorded",
+  load_skill: "Used skill",
 };
 
 const STEP_STATUS: Record<string, TimelineStep["status"]> = {
@@ -133,6 +134,15 @@ export function describeStep(call: {
   subject: string | null;
   status: string;
 }): Omit<TimelineStep, "detail"> {
+  const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(call.tool) ?? [];
+  if (server) {
+    return {
+      id: call.id,
+      label: `Asked ${server}`,
+      subject: tool,
+      status: STEP_STATUS[call.status] ?? "failed",
+    };
+  }
   return {
     id: call.id,
     label: LABELS[call.tool] ?? call.tool.replaceAll("_", " "),
