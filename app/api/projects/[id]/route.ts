@@ -3,12 +3,15 @@ import { z } from "zod";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
 import { removeDeployments } from "@/src/runtime/deploy";
+import { isSelectableModel } from "@/src/providers";
 import { invalidateProjectCache } from "@/src/runtime/cache";
 
 const UpdateProjectSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   description: z.string().max(2000).nullable().optional(),
   archived: z.boolean().optional(),
+  /** `provider:model`, or null to follow the configuration. */
+  model: z.string().max(200).refine(isSelectableModel, "Not set up").nullable().optional(),
 });
 
 export async function GET(
@@ -35,6 +38,7 @@ export async function GET(
       failureReason: true,
       archivedAt: true,
       workspacePath: true,
+      model: true,
       files: {
         orderBy: { path: "asc" },
         select: {
@@ -109,6 +113,7 @@ export async function PATCH(
       ...(parsed.data.description !== undefined
         ? { description: parsed.data.description }
         : {}),
+      ...(parsed.data.model !== undefined ? { model: parsed.data.model } : {}),
       ...(parsed.data.archived !== undefined
         ? { archivedAt: parsed.data.archived ? new Date() : null }
         : {}),

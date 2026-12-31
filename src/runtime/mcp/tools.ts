@@ -15,6 +15,8 @@ const MAX_DESCRIPTION_CHARS = 1_000;
 const MAX_ARGUMENT_CHARS = 100_000;
 const MAX_OUTPUT_CHARS = 16_000;
 const CALL_MS = 60_000;
+/** A page does not wait for a slow server as long as an agent does. */
+const STATUS_MS = 8_000;
 
 export interface McpToolStatus {
   name: string;
@@ -119,7 +121,11 @@ export async function mcpServerStatus(): Promise<McpServerStatus[]> {
       const base = { name: server.name, kind: "url" in server ? "url" : "command" } as const;
       if (server.disabled) return { ...base, state: "disabled", error: null, tools: [] };
       try {
-        const tools = (await toolsOf(server)).map((tool) => tool.status);
+        const found = await Promise.race([
+          toolsOf(server),
+          new Promise<never>((_, reject) => setTimeout(reject, STATUS_MS).unref()),
+        ]);
+        const tools = found.map((tool) => tool.status);
         return { ...base, state: "ready", error: null, tools };
       } catch {
         // The cause can quote a header or an address with a key in it.

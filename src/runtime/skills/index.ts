@@ -3,8 +3,10 @@
  * other agents use. Agents see the names and descriptions, and load the text
  * only when a task calls for it.
  */
-import { readFile, readdir, realpath, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import { getDoableHome } from "@/src/runtime/workspace";
 import type { ToolDefinition } from "@/src/providers";
 
@@ -21,10 +23,61 @@ export interface Skill {
   folder: string;
 }
 
+/** Where other agents keep skills in this format. Used once the user says so. */
+const SOURCES = [
+  { id: "claude-code", label: "Claude Code", folder: ".claude/skills" },
+  { id: "opencode", label: "opencode", folder: ".config/opencode/skills" },
+  { id: "agents", label: "Codex and others", folder: ".agents/skills" },
+];
+
+const SettingsSchema = z.object({
+  disabled: z.array(z.string()).default([]),
+  sources: z.array(z.string()).default([]),
+});
+type Settings = z.infer<typeof SettingsSchema>;
+
+/** Safe to show to the user. */
+export class SkillError extends Error {}
+
+const settingsPath = (): string => path.join(getDoableHome(), "skills.json");
+
+async function readSettings(): Promise<Settings> {
+  const content = await readFile(settingsPath(), "utf8").catch(() => "{}");
+  try {
+    return SettingsSchema.parse(JSON.parse(content));
+  } catch {
+    return { disabled: [], sources: [] };
+  }
+}
+
+async function change(
+  key: keyof Settings,
+  value: string,
+  present: boolean,
+): Promise<void> {
+  const settings = await readSettings();
+  const rest = settings[key].filter((item) => item !== value);
+  const next = { ...settings, [key]: present ? [...rest, value] : rest };
+  await mkdir(getDoableHome(), { recursive: true });
+  const temporary = `${settingsPath()}.${process.pid}`;
+  await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`);
+  await rename(temporary, settingsPath());
+}
+
+export function ownSkillFolder(): string {
+  return path.join(getDoableHome(), "skills");
+}
+
+const sourceFolder = (folder: string): string => path.join(homedir(), folder);
+
 /** The first folder wins when two skills share a name. */
-export function skillFolders(): string[] {
+function skillFolders(sources: string[]): string[] {
   const extra = (process.env.SKILLS_DIRS ?? "").split(path.delimiter).filter(Boolean);
-  return [path.join(getDoableHome(), "skills"), ...extra.map((folder) => path.resolve(folder))];
+  return [
+    ownSkillFolder(),
+    ...extra.map((folder) => path.resolve(folder)),
+    ...SOURCES.filter(({ id }) => sources.includes(id)).map(({ folder }) => sourceFolder(folder)),
+  ];
 }
 
 /** Reads `name` and `description`, on one line or folded over several. */
@@ -43,7 +96,10 @@ export function parseSkillHeader(text: string): { name?: string; description?: s
     }
   }
   const clean = (value?: string): string | undefined =>
-    value?.replace(/^(["'])([\s\S]*)\1$/, "$2").trim() || undefined;
+    (value?.startsWith("'") && value.endsWith("'")
+      ? value.slice(1, -1).replaceAll("''", "'")
+      : value?.replace(/^"([\s\S]*)"$/, "$1")
+    )?.trim() || undefined;
   return { name: clean(fields.name), description: clean(fields.description) };
 }
 
@@ -60,9 +116,9 @@ async function readSkill(folder: string): Promise<Skill | null> {
   }
 }
 
-export async function listSkills(): Promise<Skill[]> {
+async function skillsIn(folders: string[]): Promise<Skill[]> {
   const skills = new Map<string, Skill>();
-  for (const root of skillFolders()) {
+  for (const root of folders) {
     const names = await readdir(root).catch(() => [] as string[]);
     const found = await Promise.all(names.sort().map((name) => readSkill(path.join(root, name))));
     for (const skill of found) {
@@ -72,8 +128,82 @@ export async function listSkills(): Promise<Skill[]> {
   return [...skills.values()].slice(0, MAX_SKILLS);
 }
 
+/** The skills agents may use. */
+export async function listSkills(): Promise<Skill[]> {
+  const { disabled, sources } = await readSettings();
+  const skills = await skillsIn(skillFolders(sources));
+  return skills.filter((skill) => !disabled.includes(skill.name));
+}
+
+export interface SkillOverview {
+  folder: string;
+  skills: { name: string; description: string; enabled: boolean }[];
+  /** Other agents on this machine that have skills. */
+  sources: { id: string; label: string; count: number; enabled: boolean }[];
+}
+
+export async function skillOverview(): Promise<SkillOverview> {
+  const settings = await readSettings();
+  const skills = await skillsIn(skillFolders(settings.sources));
+  const sources = await Promise.all(
+    SOURCES.map(async ({ id, label, folder }) => ({
+      id,
+      label,
+      count: (await skillsIn([sourceFolder(folder)])).length,
+      enabled: settings.sources.includes(id),
+    })),
+  );
+  return {
+    folder: ownSkillFolder(),
+    skills: skills.map(({ name, description }) => ({
+      name,
+      description,
+      enabled: !settings.disabled.includes(name),
+    })),
+    sources: sources.filter((source) => source.count > 0 || source.enabled),
+  };
+}
+
+export async function setSkillEnabled(name: string, enabled: boolean): Promise<void> {
+  await change("disabled", name, !enabled);
+}
+
+export async function setSkillSource(id: string, enabled: boolean): Promise<void> {
+  if (!SOURCES.some((source) => source.id === id)) throw new SkillError("Unknown source");
+  await change("sources", id, enabled);
+}
+
+export async function createSkill(input: {
+  name: string;
+  description: string;
+  instructions: string;
+}): Promise<void> {
+  if (!NAME.test(input.name)) throw new SkillError("Use small letters, digits and hyphens");
+  const folder = path.join(ownSkillFolder(), input.name);
+  await mkdir(ownSkillFolder(), { recursive: true });
+  try {
+    await mkdir(folder);
+  } catch {
+    throw new SkillError("There is already a skill with this name");
+  }
+  const description = input.description.replace(/\s+/g, " ").trim().replaceAll("'", "''");
+  await writeFile(
+    path.join(folder, "SKILL.md"),
+    `---\nname: ${input.name}\ndescription: '${description}'\n---\n\n${input.instructions.trim()}\n`,
+  );
+}
+
+/** Skills called by name, as in "/house-style make the page calmer". */
+export function requestedSkills(skills: Skill[], messages: string[]): string[] {
+  const words = new Set(messages.flatMap((message) => message.split(/\s+/)));
+  return skills.map((skill) => skill.name).filter((name) => words.has(`/${name}`));
+}
+
 /** The list sits in the tool itself, so an agent without skills pays nothing. */
-export function skillTool(skills: Skill[]): ToolDefinition {
+export function skillTool(skills: Skill[], requested: string[] = []): ToolDefinition {
+  const asked = requested.length
+    ? `\nThe user asked for these by name, so load them first: ${requested.join(", ")}`
+    : "";
   return {
     type: "function",
     function: {
@@ -81,7 +211,8 @@ export function skillTool(skills: Skill[]): ToolDefinition {
       description:
         "Load instructions the user wrote for a kind of task. Load a skill before you " +
         "start on work it describes, then follow it. Available skills:\n" +
-        skills.map((skill) => `- ${skill.name}: ${skill.description}`).join("\n"),
+        skills.map((skill) => `- ${skill.name}: ${skill.description}`).join("\n") +
+        asked,
       parameters: {
         type: "object",
         additionalProperties: false,

@@ -145,6 +145,8 @@ model Message {
   steer       Boolean      @default(false)
   /// The agents that have had a steering message in front of them.
   readBy      NodeType[]   @default([])
+  /// Stands in for every earlier message when agents read the history.
+  summary     Boolean      @default(false)
 
   @@index([projectId, phase, createdAt])
 }
@@ -170,6 +172,8 @@ model Project {
   failureReason String?        @db.Text
   archivedAt    DateTime?
   workspacePath String?
+  /// `provider:model` the user picked; null follows the configuration.
+  model         String?
   userId        String
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   files         File[]

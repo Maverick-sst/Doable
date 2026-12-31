@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import type { Command } from "@/components/commands/match";
 import { Composer } from "@/components/composer";
 import {
   ArrowDownIcon,
@@ -65,6 +67,7 @@ function placeholder(project: ProjectState): string {
 
 export function Workspace({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
+  const router = useRouter();
   const [text, setText] = useState("");
   const [view, setView] = useState<View | null>(null);
   const [details, setDetails] = useState<DetailsTab>("deploy");
@@ -135,6 +138,15 @@ export function Workspace({ projectId }: { projectId: string }) {
     composer.current?.querySelector("textarea")?.focus();
   }
 
+  function stop(): void {
+    if (window.confirm("Stop the build?")) void project.stop();
+  }
+
+  function showDetails(tab: DetailsTab): void {
+    setDetails(tab);
+    setView("details");
+  }
+
   const strip = stripText(project);
   const url = previewUrl(source, snapshot?.verification ?? null, snapshot?.items ?? [], now);
   const working = project.building || project.checking || project.deploying;
@@ -144,6 +156,73 @@ export function Workspace({ projectId }: { projectId: string }) {
     0,
   );
   const version = `${steps ?? 0}-${snapshot?.status.status ?? ""}`;
+
+  // Only what makes sense right now is offered.
+  const commands: Command[] = [
+    ...(project.planReady
+      ? [{ name: "build", hint: "Build this plan", run: () => void project.approve() }]
+      : []),
+    ...(project.building && !project.paused
+      ? [{ name: "pause", hint: "Hold the build", run: () => void project.pause(true) }]
+      : []),
+    ...(project.paused
+      ? [{ name: "continue", hint: "Go on building", run: () => void project.pause(false) }]
+      : []),
+    ...(project.canResume
+      ? [{ name: "resume", hint: "Go on from where it stopped", run: () => void project.resume() }]
+      : []),
+    ...(project.building
+      ? [{ name: "stop", hint: "End the build", aliases: ["cancel"], run: stop }]
+      : []),
+    ...(snapshot?.status.built && !working
+      ? [
+          {
+            name: "check",
+            hint: "Run the app and test it",
+            aliases: ["test", "verify"],
+            run: () => void project.check(),
+          },
+          {
+            name: "compact",
+            hint: "Shorten the conversation for your agents",
+            aliases: ["summarize"],
+            run: () => void project.compact(),
+          },
+        ]
+      : []),
+    ...(started
+      ? [
+          { name: "preview", hint: "Show your app", run: () => setView("preview") },
+          { name: "code", hint: "Show the files", aliases: ["files"], run: () => setView("code") },
+          {
+            name: "agents",
+            hint: "See every agent at work",
+            aliases: ["hood", "graph"],
+            run: () => setView("hood"),
+          },
+          {
+            name: "deploy",
+            hint: "Put your app live",
+            aliases: ["publish"],
+            run: () => showDetails("deploy"),
+          },
+          { name: "github", hint: "Push to GitHub", run: () => showDetails("github") },
+          {
+            name: "download",
+            hint: "Save as ZIP",
+            aliases: ["export", "zip"],
+            run: () => window.location.assign(`/api/projects/${projectId}/export`),
+          },
+        ]
+      : []),
+    {
+      name: "rename",
+      hint: "Give the project a new name",
+      withText: (name) => void project.change({ name: name.slice(0, 120) }),
+    },
+    { name: "new", hint: "Start another project", run: () => router.push("/") },
+    { name: "settings", hint: "Open Settings", run: () => router.push("/settings") },
+  ];
 
   const chatColumn = (
     <section
@@ -174,10 +253,7 @@ export function Workspace({ projectId }: { projectId: string }) {
                 busy={project.busy}
                 onApprove={() => void project.approve()}
                 onRevise={focusComposer}
-                onOpenDeploy={() => {
-                  setDetails("deploy");
-                  setView("details");
-                }}
+                onOpenDeploy={() => showDetails("deploy")}
               />
             ) : (
               <Spinner label="Opening the project" />
@@ -236,17 +312,14 @@ export function Workspace({ projectId }: { projectId: string }) {
               ? () => void project.pause(true)
               : undefined
           }
-          onStop={
-            project.building
-              ? () => {
-                  if (window.confirm("Stop the build?")) void project.stop();
-                }
-              : undefined
-          }
+          onStop={project.building ? stop : undefined}
           label="Message the agents"
           placeholder={placeholder(project)}
           disabled={!snapshot || (working && !project.building) || project.canResume}
           busy={project.busy}
+          commands={commands}
+          model={snapshot?.model ?? null}
+          onModel={(model) => void project.change({ model })}
           mode={project.planning ? project.mode : undefined}
           onModeChange={project.setMode}
           extras={
@@ -376,18 +449,12 @@ export function Workspace({ projectId }: { projectId: string }) {
                 ) : null}
                 <GitHubMenu
                   projectId={projectId}
-                  onPush={() => {
-                    setDetails("github");
-                    setView("details");
-                  }}
+                  onPush={() => showDetails("github")}
                 />
                 <Button
                   aria-label="Deploy"
                   className="h-8 px-3.5 text-[13px] max-sm:px-2.5"
-                  onClick={() => {
-                    setDetails("deploy");
-                    setView("details");
-                  }}
+                  onClick={() => showDetails("deploy")}
                 >
                   <CloudIcon />
                   <span className="max-sm:hidden">Deploy</span>

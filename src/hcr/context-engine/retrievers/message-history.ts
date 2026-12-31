@@ -18,12 +18,30 @@ export async function retrieveMessageHistory(
   projectId: string,
   limit: number = DEFAULT_HISTORY_LIMIT,
 ): Promise<HistoryMessage[]> {
+  const select = { id: true, role: true, content: true, createdAt: true } as const;
+  const where = { projectId, phase: MessagePhase.BUILD };
+  const summary = await prisma.message.findFirst({
+    where: { ...where, summary: true },
+    orderBy: { createdAt: "desc" },
+    select,
+  });
   const dbMessages = await prisma.message.findMany({
-    where: { projectId, phase: MessagePhase.BUILD },
+    where: summary
+      ? { ...where, summary: false, createdAt: { gt: summary.createdAt } }
+      : where,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: Math.max(1, limit),
-    select: { id: true, role: true, content: true, createdAt: true },
+    select,
   });
+  if (summary) {
+    // The original request is kept word for word in front of the summary.
+    const first = await prisma.message.findFirst({
+      where: { ...where, role: "USER" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select,
+    });
+    dbMessages.push(summary, ...(first && first.createdAt < summary.createdAt ? [first] : []));
+  }
   return dbMessages.reverse().map((message) => ({
     id: message.id,
     role: message.role,

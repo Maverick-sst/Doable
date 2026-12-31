@@ -15,6 +15,7 @@ export async function callDiscoveryAgent(
   domain: string,
   prompt: string,
   history: { role: string; content: string }[],
+  model?: string,
 ): Promise<DiscoveryAgentResponse> {
   const systemPrompt = `
 You are a requirement discovery agent for Doable, an AI software engineering platform.
@@ -68,6 +69,7 @@ NEVER explain yourself. NEVER start building. NEVER use tools. ONLY output JSON.
 
   const response = await callLLM(messages, [], {
     responseFormat: "json",
+    model,
   });
   const rawContent = response.content ?? "";
 

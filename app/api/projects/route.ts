@@ -4,13 +4,14 @@ import { ProjectStatus } from "@prisma/client";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
 import { DomainEnum } from "@/src/shared/validations/project-domain";
-
+import { isSelectableModel } from "@/src/providers";
 import { evidenceScreenshot } from "@/src/runtime/timeline/build";
 
 const CreateProjectSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(2000).optional(),
   domain: z.enum(DomainEnum),
+  model: z.string().max(200).refine(isSelectableModel, "Not set up").nullish(),
 });
 
 export async function POST(request: Request) {
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { name, description, domain } = validation.data;
+  const { name, description, domain, model } = validation.data;
 
   try {
     const project = await prisma.$transaction(async (tx) => {
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
         data: {
           name,
           description: description ?? null,
+          model: model ?? null,
           userId: user.id,
           status: ProjectStatus.DISCOVERY,
         },

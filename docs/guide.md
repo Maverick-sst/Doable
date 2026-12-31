@@ -87,11 +87,30 @@ model call and every later step, including checks and repairs, and the
 conversation shows who read them. An agent cannot finish while a note is unread.
 Notes cannot widen a change: files outside its plan stay read-only.
 
-## MCP servers
+## Commands in the chat
 
-Engineers can use tools from [MCP](https://modelcontextprotocol.io) servers. Add
-a server by its address under Settings, or in `$DOABLE_HOME/mcp.json`, which uses
-the format other tools use:
+Type `/` in the chat box. The list only shows what makes sense right now.
+
+| Command | What it does |
+|---|---|
+| `/model` | Switch the model for this project. The next agent uses it. |
+| `/plugins` (`/mcp`) | Turn plug-ins on or off. |
+| `/skills` | Turn skills on or off. |
+| `/build`, `/pause`, `/continue`, `/resume`, `/stop` | Control the build. |
+| `/check` | Run the app and test it. |
+| `/compact` | Give agents a summary in place of the older messages. The chat keeps them. |
+| `/preview`, `/code`, `/agents`, `/deploy`, `/github` | Open that view. |
+| `/download`, `/rename <name>`, `/new`, `/settings` | The rest. |
+| `/<skill> <message>` | Ask for a skill by name. |
+
+## Plug-ins (MCP servers)
+
+Engineers can use tools from [MCP](https://modelcontextprotocol.io) servers.
+Settings and `/plugins` offer public ones that need no account; one switch turns
+them on. What agents ask them leaves your machine.
+
+Add any other server by its address in Settings, or in `$DOABLE_HOME/mcp.json`,
+which uses the format other tools use:
 
 ```json
 {
@@ -112,10 +131,13 @@ the format other tools use:
 
 ## Skills
 
-A skill is a folder with a `SKILL.md` in `$DOABLE_HOME/skills`: a `name`, a
-`description`, then instructions. Engineers see the descriptions and load a skill
-when a task calls for it, along with other files in its folder. `SKILLS_DIRS`
-adds folders, such as the skills of another agent.
+A skill is a set of instructions for a kind of work. Write one in Settings, or
+add a folder with a `SKILL.md` to `$DOABLE_HOME/skills`: a `name`, a
+`description`, then instructions. Settings can also use the skills you already
+have for Claude Code, opencode or Codex. `SKILLS_DIRS` adds more folders.
+
+Engineers see the descriptions and load a skill, and other files in its folder,
+when a task calls for it. A skill you call by name is loaded first.
 
 ## Changing a finished app
 

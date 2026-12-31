@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireDbUser } from "@/lib/auth-user";
 import { getAuthMode } from "@/src/auth";
 import { mcpConfigPath, parseMcpServer, updateMcpServer } from "@/src/runtime/mcp/config";
+import { MCP_PRESETS } from "@/src/runtime/mcp/catalog";
 import { mcpServerStatus } from "@/src/runtime/mcp/tools";
 
 const Name = z.string().min(1).max(24);
@@ -15,6 +16,7 @@ const AddSchema = z.object({
   url: z.url({ protocol: /^https?$/ }),
   token: z.string().trim().max(4_000).optional(),
 });
+const PresetSchema = z.object({ preset: z.enum(MCP_PRESETS.map((item) => item.id)) });
 const ToggleSchema = z.object({ name: Name, disabled: z.boolean() });
 const RemoveSchema = z.object({ name: Name });
 
@@ -43,7 +45,11 @@ async function handle<T>(
       );
     }
   }
-  return NextResponse.json({ file: mcpConfigPath(), servers: await mcpServerStatus() });
+  return NextResponse.json({
+    file: mcpConfigPath(),
+    servers: await mcpServerStatus(),
+    presets: MCP_PRESETS.map(({ id, label, about }) => ({ id, label, about })),
+  });
 }
 
 export async function GET() {
@@ -51,7 +57,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  return handle(AddSchema, request, async ({ name, url, token }) => {
+  return handle(z.union([PresetSchema, AddSchema]), request, async (body) => {
+    const preset = "preset" in body && MCP_PRESETS.find((item) => item.id === body.preset);
+    if (preset) {
+      const { id, url, allow } = preset;
+      return updateMcpServer(id, (current) => current ?? { url, ...(allow ? { allow } : {}) });
+    }
+    const { name, url, token } = body as z.infer<typeof AddSchema>;
     const server = {
       url,
       ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),

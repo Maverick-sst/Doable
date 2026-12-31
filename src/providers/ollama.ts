@@ -8,6 +8,7 @@ import type {
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
+const MODEL_LIST_TIMEOUT_MS = 5_000;
 const DEFAULT_EMBEDDING_TIMEOUT_MS = 60_000;
 
 type OllamaToolCall = {
@@ -76,6 +77,16 @@ export const ollamaProvider: ModelProvider = {
   capabilities: { chat: true, tools: true, embeddings: true },
   get embeddingModelId() {
     return embeddingModel();
+  },
+
+  async models(): Promise<string[]> {
+    const response = await fetch(`${baseUrl()}/api/tags`, {
+      signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`The local model server answered ${response.status}`);
+    const { models } = (await response.json()) as { models?: { name: string }[] };
+    // Embedding models cannot chat, and only their names tell them apart.
+    return (models ?? []).map((model) => model.name).filter((name) => !/embed/i.test(name));
   },
 
   async chat(request: ChatRequest): Promise<ChatResult> {

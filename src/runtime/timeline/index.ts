@@ -23,6 +23,7 @@ export async function projectTimeline(projectId: string): Promise<TimelineItem[]
         phase: true,
         steer: true,
         readBy: true,
+        summary: true,
         createdAt: true,
       },
     }),

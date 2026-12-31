@@ -28,8 +28,8 @@ describe("timeline", () => {
     const items = buildTimeline(
       records({
         messages: [
-          { id: "m2", role: "USER", content: "Build it", phase: "BUILD", steer: false, readBy: [], createdAt: at(5) },
-          { id: "m1", role: "USER", content: "Hi", phase: "DISCOVERY", steer: false, readBy: [], createdAt: at(1) },
+          { id: "m2", role: "USER", content: "Build it", phase: "BUILD", steer: false, readBy: [], summary: false, createdAt: at(5) },
+          { id: "m1", role: "USER", content: "Hi", phase: "DISCOVERY", steer: false, readBy: [], summary: false, createdAt: at(1) },
         ],
         nodes: [node()],
         reports: [

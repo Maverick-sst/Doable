@@ -54,6 +54,32 @@ async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void
   const card = page.getByRole("region", { name: "Deployment" });
   await card.getByText("Live", { exact: true }).waitFor();
   await shoot("live");
+  await slashMenu(page, shoot);
+}
+
+/** What "/" offers, by keyboard only, and that a choice really applies. */
+async function slashMenu(page: Page, shoot: Shoot): Promise<void> {
+  const box = page.getByLabel("Message the agents");
+  await box.fill("/");
+  await page.getByRole("option", { name: /^\/compact/ }).waitFor();
+  await shoot("commands");
+  await box.fill("/hood");
+  await box.press("Enter");
+  await page.getByText("Nothing has run yet").or(page.getByLabel("Run")).first().waitFor();
+  await box.fill("/mcp");
+  await box.press("Enter");
+  await page.getByRole("option", { name: /^Context7/ }).waitFor();
+  await shoot("plugins");
+  await page.keyboard.press("Escape");
+  await box.fill("/model");
+  await box.press("Enter");
+  await page.getByLabel("Search models").fill("qwen");
+  await page.getByRole("option", { name: /^qwen3:8b/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "qwen3:8b" }).waitFor();
+  await box.fill("/rename Renamed by the drill");
+  await box.press("Enter");
+  await page.getByRole("link", { name: "Renamed by the drill" }).waitFor();
 }
 
 /** Holds the build, says something, and sees that an agent read it. */
@@ -98,6 +124,10 @@ async function fitsPhone(page: Page, id: string, shoot: Shoot): Promise<void> {
     );
     if (extra > 0) throw new Error(`${path} is ${extra}px too wide for a phone`);
     if (path.includes(id)) await shoot("phone");
+    if (path === "/settings") {
+      await page.getByRole("switch", { name: "Context7" }).waitFor();
+      await shoot("phone-settings");
+    }
   }
 }
 
