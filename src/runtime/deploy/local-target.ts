@@ -2,14 +2,11 @@ import { existsSync } from "node:fs";
 import {
   mkdir,
   readdir,
-  readFile,
   readlink,
   rename,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
-import { createServer } from "node:net";
 import path from "node:path";
 import {
   baseArgs,
@@ -28,6 +25,7 @@ import {
   type WorkspaceSnapshotFile,
 } from "@/src/runtime/workspace";
 import type { DeployConfig } from "./config";
+import { assignPort, releasePorts } from "./ports";
 
 /**
  * Runs deployed apps on this machine. Each release is its own sandbox, kept
@@ -43,8 +41,6 @@ import type { DeployConfig } from "./config";
 const COMMAND_TIMEOUT_MS = 30_000;
 const HEALTH_POLL_MS = 400;
 const LOG_LINES = "60";
-const FIRST_PORT = 4300;
-const PORT_ATTEMPTS = 200;
 
 export class DeployTargetError extends Error {
   constructor(message: string) {
@@ -159,31 +155,12 @@ export async function buildRelease(
   }
 }
 
-async function freePort(): Promise<number> {
-  const first = intFromEnv("DEPLOY_PORT_START", FIRST_PORT);
-  for (let port = first; port < first + PORT_ATTEMPTS; port += 1) {
-    const free = await new Promise<boolean>((resolve) => {
-      const server = createServer();
-      server.once("error", () => resolve(false));
-      server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
-    });
-    if (free) return port;
-  }
-  throw new DeployTargetError("No free port for the app's address");
-}
-
-async function readPort(projectId: string): Promise<number | null> {
-  const file = path.join(getDeploymentRoot(projectId), "port");
-  const port = Number(await readFile(file, "utf8").catch(() => ""));
-  return port > 0 ? port : null;
-}
-
 /** Creates what outlives a release: data, a fixed address and its gateway. */
 export async function provision(projectId: string): Promise<string> {
   const root = getDeploymentRoot(projectId);
   await mkdir(path.join(root, "data"), { recursive: true });
-  const port = (await readPort(projectId)) ?? (await freePort());
-  await writeFile(path.join(root, "port"), String(port));
+  const port = await assignPort(projectId);
+  if (port === null) throw new DeployTargetError("No free port for the app's address");
 
   const unit = gatewayUnit(projectId);
   if (!(await systemctl("is-active", unit)).ok) {
@@ -362,5 +339,6 @@ export async function removeAll(projectId: string): Promise<void> {
   const root = getDeploymentRoot(projectId);
   if (!existsSync(root)) return;
   await stopAll(projectId);
+  await releasePorts(projectId);
   await rm(root, { recursive: true, force: true });
 }

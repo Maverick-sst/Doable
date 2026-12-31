@@ -37,9 +37,18 @@ export function getWorkspaceRoot(): string {
   return path.join(getDoableHome(), "projects");
 }
 
+export function getDeploymentsRoot(): string {
+  return path.join(getDoableHome(), "deployments");
+}
+
+/** Which project owns which port; see `src/runtime/deploy/ports.ts`. */
+export function getPortClaimsRoot(): string {
+  return path.join(getDoableHome(), "ports");
+}
+
 /** Built releases and app data; never part of the editable workspace. */
 export function getDeploymentRoot(projectId: string): string {
-  return path.join(getDoableHome(), "deployments", projectId);
+  return path.join(getDeploymentsRoot(), projectId);
 }
 
 export function getProjectRoot(projectId: string): string {
