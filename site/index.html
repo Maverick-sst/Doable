@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doable: AI agents that build your app on your own machine</title>
+<meta name="description" content="Describe an app. A team of agents plans it, builds it, tests it in a real browser and puts it live, all on your own computer.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Doable">
+<meta property="og:description" content="Describe an app. A team of agents plans it, builds it, tests it in a real browser and puts it live, all on your own computer.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="mark" viewBox="0 0 64 64"><path d="M8 30a22 22 0 0 1 44 0Z"/><path d="M12 34h44a22 22 0 0 1-44 0Z"/></symbol>
+</svg>
+
+<div class="sky hero">
+  <header>
+    <a class="brand" href="/"><svg aria-hidden="true"><use href="#mark"/></svg>Doable</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="https://github.com/Maverick-sst/Doable/blob/main/docs/guide.md">Guide</a>
+      <a href="https://github.com/Maverick-sst/Doable">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="intro">
+    <h1>Describe an app. <br>Agents build it on your machine.</h1>
+    <p>They agree a plan with you, write the code, test it in a real browser and put it live.</p>
+    <div class="command">
+      <code>git clone https://github.com/Maverick-sst/Doable.git</code>
+      <button type="button" data-copy>Copy</button>
+    </div>
+    <p class="next"><a href="https://github.com/Maverick-sst/Doable#quick-start">Then follow the quick start</a></p>
+  </main>
+
+  <figure class="window">
+    <picture>
+      <source srcset="assets/workspace-night.webp" media="(prefers-color-scheme: dark)">
+      <img src="assets/workspace-day.webp" width="1440" height="900" alt="Doable with a plan for a habit tracker, waiting for approval before it builds">
+    </picture>
+  </figure>
+</div>
+
+<section id="how" class="wrap">
+  <h2>From an idea to a running app</h2>
+  <ol class="steps">
+    <li><h3>Agree on a plan</h3><p>Doable asks what it needs to know and writes down what will be built. Nothing starts until you approve it.</p></li>
+    <li><h3>Watch it being built</h3><p>An architect, a planner and engineers work through the plan. Pause them, or add a thought while they work.</p></li>
+    <li><h3>See it tested</h3><p>A separate agent opens the app in a browser and tries every requirement. The one that wrote the code cannot mark it as done.</p></li>
+    <li><h3>Put it live</h3><p>Run it on your machine behind one address, or push the code to GitHub. Then ask for the next change.</p></li>
+  </ol>
+</section>
+
+<section class="band">
+  <div class="wrap pair">
+    <div>
+      <h2>Nothing is hidden</h2>
+      <p>Open the layer underneath to see each agent, what it was given, which tools it used and how many tokens it took. Replay a finished run from the start.</p>
+    </div>
+    <picture class="shot">
+      <source srcset="assets/hood-night.webp" media="(prefers-color-scheme: dark)">
+      <img src="assets/hood-day.webp" width="1440" height="900" alt="The agents of a run drawn as a graph, with the details of one of them">
+    </picture>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Made to run at home</h2>
+  <dl class="facts">
+    <div><dt>Your code stays yours</dt><dd>Plain files in a folder. Edit them, download a ZIP or push them to GitHub.</dd></div>
+    <div><dt>Local or hosted models</dt><dd>Use Ollama and keep everything on your computer, or bring a key for a hosted model.</dd></div>
+    <div><dt>Generated code is boxed in</dt><dd>It runs in a sandbox without your files or your local network.</dd></div>
+    <div><dt>Crashes do not lose work</dt><dd>Every step is stored. If the worker stops, the run goes on where it was.</dd></div>
+    <div><dt>Plug-ins and skills</dt><dd>Connect MCP servers, and teach agents how you like things done.</dd></div>
+    <div><dt>Two models, side by side</dt><dd>Let both do the same work, then compare what works, the time and the tokens.</dd></div>
+  </dl>
+</section>
+
+<div class="sky end">
+  <h2>Try it on something small</h2>
+  <div class="command">
+    <code>git clone https://github.com/Maverick-sst/Doable.git</code>
+    <button type="button" data-copy>Copy</button>
+  </div>
+  <p class="next">You need Bun, Node 22.9+, Docker, and Ollama or an API key. <a href="https://github.com/Maverick-sst/Doable#quick-start">Quick start</a></p>
+</div>
+
+<footer class="wrap">
+  <a class="brand" href="/"><svg aria-hidden="true"><use href="#mark"/></svg>Doable</a>
+  <nav>
+    <a href="https://github.com/Maverick-sst/Doable">GitHub</a>
+    <a href="https://github.com/Maverick-sst/Doable/blob/main/docs/architecture.md">Architecture</a>
+    <a href="https://github.com/Maverick-sst/Doable/blob/main/docs/configuration.md">Models and settings</a>
+  </nav>
+</footer>
+<script src="copy.js" defer></script>
+</body>
+</html>
