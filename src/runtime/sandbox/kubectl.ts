@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { withSandboxContext } from "./cluster";
 
 export const KUBECTL_OUTPUT_CAP = 512_000;
 
@@ -16,7 +17,7 @@ export interface KubectlRunOptions {
   capBytes?: number;
 }
 
-function kubectlBinary(): string {
+export function kubectlBinary(): string {
   return process.env.DOABLE_KUBECTL ?? "kubectl";
 }
 
@@ -45,7 +46,7 @@ export function runKubectl(
   const started = Date.now();
 
   return new Promise((resolve) => {
-    const child = spawn(kubectlBinary(), [...args], {
+    const child = spawn(kubectlBinary(), withSandboxContext(args), {
       stdio: ["pipe", "pipe", "pipe"],
       env: process.env,
     });
@@ -116,7 +117,7 @@ export async function copyDirectoryIntoPod(input: {
     });
     const kubectl = spawn(
       kubectlBinary(),
-      [
+      withSandboxContext([
         "exec",
         "-i",
         "-n",
@@ -130,7 +131,7 @@ export async function copyDirectoryIntoPod(input: {
         "-",
         "-C",
         input.destination,
-      ],
+      ]),
       { stdio: ["pipe", "pipe", "pipe"], env: process.env },
     );
 

@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
+import { checkSandboxCluster, withSandboxContext, type ClusterCheck } from "./cluster";
 import {
   copyDirectoryIntoPod,
+  kubectlBinary,
   runKubectl,
 } from "./kubectl";
 import type {
@@ -193,6 +195,16 @@ function podManifest(namespace: string, runId: string) {
   };
 }
 
+async function verifyCluster(): Promise<ClusterCheck> {
+  const config = await runKubectl(["config", "view", "-o", "json"], {
+    timeoutMs: 5_000,
+  });
+  if (config.code !== 0) {
+    return { allowed: false, reason: "kubeconfig could not be read" };
+  }
+  return checkSandboxCluster(config.stdout);
+}
+
 async function applyManifest(
   manifest: unknown,
   timeoutMs: number,
@@ -324,14 +336,14 @@ class KubernetesHandle implements SandboxHandle {
 
     const port = await getFreePort();
     const child = spawn(
-      process.env.DOABLE_KUBECTL ?? "kubectl",
-      [
+      kubectlBinary(),
+      withSandboxContext([
         "port-forward",
         "-n",
         this.namespace,
         `pod/${this.podName}`,
         `127.0.0.1:${port}:${plan.port}`,
-      ],
+      ]),
       { stdio: ["ignore", "pipe", "pipe"], env: process.env },
     );
 
@@ -395,6 +407,9 @@ export class KubernetesSandboxAdapter implements SandboxAdapter {
       };
     }
 
+    const target = await verifyCluster();
+    if (!target.allowed) return { available: false, reason: target.reason };
+
     const cluster = await runKubectl(["get", "namespaces"], {
       timeoutMs: 10_000,
     });
@@ -409,6 +424,11 @@ export class KubernetesSandboxAdapter implements SandboxAdapter {
   }
 
   async create(options: SandboxCreateOptions): Promise<SandboxHandle> {
+    // Checked again here so no caller can create resources by skipping
+    // `available()`.
+    const target = await verifyCluster();
+    if (!target.allowed) throw new SandboxError("apply_failed", target.reason);
+
     const namespace = namespaceFor(options.runId);
     const handle = new KubernetesHandle(options.runId, namespace);
 

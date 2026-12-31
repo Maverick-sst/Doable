@@ -181,6 +181,10 @@ eval "$(minikube docker-env)"
 docker build -f docker/sandbox/Dockerfile -t doable-sandbox:latest .
 ```
 
+Verification only uses the context named by `SANDBOX_KUBE_CONTEXT` (default
+`minikube`), never kubectl's current context. Remote clusters are refused unless
+`SANDBOX_ALLOW_REMOTE_CLUSTER=true`.
+
 Set `SANDBOX_IMAGE` for another tag. The cluster must enforce NetworkPolicy;
 kindnet and other non-enforcing CNIs are not sufficient. If `kubectl`, the
 cluster, or the image is unavailable, verification returns an honest `BLOCKED`
