@@ -15,6 +15,7 @@ interface Snapshot {
   /** Grows with every reload, for views that load their own data. */
   revision: number;
   name: string;
+  model: string | null;
   status: ProjectStatus;
   items: TimelineItem[];
   verification: Verification | null;
@@ -46,6 +47,9 @@ export interface ProjectState {
   stop: () => Promise<boolean>;
   pause: (paused: boolean) => Promise<boolean>;
   check: () => Promise<boolean>;
+  /** Shortens what agents read of the conversation. */
+  compact: () => Promise<boolean>;
+  change: (change: { name?: string; model?: string }) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
@@ -77,7 +81,7 @@ export function useProject(projectId: string): ProjectState {
     loading.current = true;
     try {
       const [project, status, timeline, checks] = await Promise.all([
-        readJson<{ project: { name: string } }>(base),
+        readJson<{ project: { name: string; model: string | null } }>(base),
         readJson<ProjectStatus>(`${base}/status`),
         readJson<{ items: TimelineItem[] }>(`${base}/timeline`),
         readJson<{ verification: Verification | null; criteria: Criterion[] }>(
@@ -87,6 +91,7 @@ export function useProject(projectId: string): ProjectState {
       setSnapshot((previous) => ({
         revision: (previous?.revision ?? 0) + 1,
         name: project.project.name,
+        model: project.project.model,
         status,
         items: timeline.items,
         verification: checks.verification,
@@ -113,12 +118,12 @@ export function useProject(projectId: string): ProjectState {
   }, [refresh]);
 
   const post = useCallback(
-    async <T,>(path: string, body?: unknown): Promise<T | null> => {
+    async <T,>(path: string, body?: unknown, method = "POST"): Promise<T | null> => {
       setBusy(true);
       setError(null);
       try {
-        const response = await fetch(`${base}/${path}`, {
-          method: "POST",
+        const response = await fetch(path ? `${base}/${path}` : base, {
+          method,
           headers: { "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
@@ -249,6 +254,8 @@ export function useProject(projectId: string): ProjectState {
     stop: async () => (await post("cancel")) !== null,
     pause: async (value) => (await post("pause", { paused: value })) !== null,
     check: async () => (await post("verifications")) !== null,
+    compact: async () => (await post("compact")) !== null,
+    change: async (value) => (await post("", value, "PATCH")) !== null,
     refresh,
   };
 }

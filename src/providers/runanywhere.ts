@@ -8,6 +8,7 @@ import type {
 const DEFAULT_BASE_URL = "https://inference.runanywhere.ai/v1";
 const DEFAULT_MODEL = "glm-5.3-flash";
 const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
+const MODEL_LIST_TIMEOUT_MS = 5_000;
 
 type RunAnywhereToolCall = {
   id?: string;
@@ -92,6 +93,16 @@ export const runAnywhereProvider: ModelProvider = {
   id: "runanywhere",
   capabilities: { chat: true, tools: true, embeddings: false },
   embeddingModelId: null,
+
+  async models(): Promise<string[]> {
+    const response = await fetch(`${baseUrl()}/models`, {
+      headers: { Authorization: `Bearer ${apiKey()}` },
+      signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`RunAnywhere answered ${response.status}`);
+    const { data } = (await response.json()) as { data?: { id: string }[] };
+    return (data ?? []).map((model) => model.id);
+  },
 
   async chat(request: ChatRequest): Promise<ChatResult> {
     const model = request.model ?? process.env.MODEL ?? DEFAULT_MODEL;

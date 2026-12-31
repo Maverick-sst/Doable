@@ -28,6 +28,7 @@ export type {
 };
 
 export type { ProviderId } from "./registry";
+export { isSelectableModel, listSelectableModels, type SelectableModel } from "./models";
 export { getProviderById, getDefaultProviderId, PROVIDERS } from "./registry";
 
 /**

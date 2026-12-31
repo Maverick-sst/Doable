@@ -7,6 +7,7 @@ import type {
 } from "./types";
 
 const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
+const MODEL_LIST_TIMEOUT_MS = 5_000;
 const DEFAULT_EMBEDDING_TIMEOUT_MS = 60_000;
 const DEFAULT_CHAT_MODEL = "openai/gpt-4o-mini";
 const DEFAULT_EMBEDDING_MODEL = "nvidia/llama-nemotron-embed-vl-1b-v2:free";
@@ -71,6 +72,21 @@ export const openRouterProvider: ModelProvider = {
   capabilities: { chat: true, tools: true, embeddings: true },
   get embeddingModelId() {
     return process.env.EMBEDDING_MODEL ?? DEFAULT_EMBEDDING_MODEL;
+  },
+
+  async models(): Promise<string[]> {
+    const response = await fetch("https://openrouter.ai/api/v1/models", {
+      headers: headers(),
+      signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`OpenRouter answered ${response.status}`);
+    const { data } = (await response.json()) as {
+      data?: { id: string; supported_parameters?: string[] }[];
+    };
+    // Agents work through tools, so a model without them cannot build.
+    return (data ?? [])
+      .filter((model) => model.supported_parameters?.includes("tools"))
+      .map((model) => model.id);
   },
 
   async chat(request: ChatRequest): Promise<ChatResult> {

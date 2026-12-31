@@ -29,7 +29,8 @@ const MAX_CHARS = 48;
 
 /** "Build me a habit tracker with streaks" becomes "Habit tracker with streaks". */
 export function projectNameFrom(prompt: string): string {
-  const line = prompt.trim().split(/[\n.!?:;,]/)[0];
+  // Skills called in front, as in "/house-style Build …", are not the name.
+  const line = prompt.trim().replace(/^(\/[\w-]+\s+)+/, "").split(/[\n.!?:;,]/)[0];
   const words = (line.replace(LEAD_IN, "") || line).split(/\s+/).filter(Boolean);
   const name = words
     .slice(0, MAX_WORDS)

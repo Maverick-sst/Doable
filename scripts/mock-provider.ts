@@ -224,6 +224,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Repair Engineer")) return "REPAIR";
   if (system.includes("You are a QA Engineer")) return "QA";
   if (system.includes("You are a Deployment Engineer")) return "DEPLOYER";
+  if (system.includes("CONVERSATION SUMMARY")) return "SUMMARY";
   return "UNKNOWN";
 }
 
@@ -284,6 +285,8 @@ function chatResponse(messages: Message[], tools: Tool[] = []) {
       },
     };
   }
+
+  if (kind === "SUMMARY") return { message: { content: "- Wants a counter with a reset" } };
 
   if (kind === "DISCOVERY") {
     return {
@@ -504,6 +507,11 @@ function chatResponse(messages: Message[], tools: Tool[] = []) {
 }
 
 const server = createServer((request, response) => {
+  if (request.url === "/api/tags") {
+    const models = ["llama3.2", "qwen3:8b"].map((name) => ({ name }));
+    response.end(JSON.stringify({ models }));
+    return;
+  }
   if (request.method !== "POST") {
     response.writeHead(404).end();
     return;

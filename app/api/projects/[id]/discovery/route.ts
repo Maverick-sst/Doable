@@ -101,6 +101,7 @@ export async function POST(
       project.memory.domain,
       parsed.data.prompt,
       history,
+      project.model ?? undefined,
     );
   } catch (error) {
     console.error("Discovery provider failure:", {

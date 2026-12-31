@@ -378,6 +378,17 @@ export function Timeline({
                 <RichText text={item.text} />
               </Row>
             );
+          case "summary":
+            return (
+              <details key={item.id} className="text-[13px] text-muted">
+                <summary className="flex cursor-pointer list-none items-center gap-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+                  Your agents read a summary of everything above
+                </summary>
+                <div className="mt-3 rounded-xl bg-hover px-4 py-3">
+                  <RichText text={item.text} />
+                </div>
+              </details>
+            );
           case "plan":
             return (
               <PlanItem

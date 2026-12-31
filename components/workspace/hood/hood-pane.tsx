@@ -90,8 +90,9 @@ export function HoodPane({ projectId, version }: { projectId: string; version: n
   const at = moment ?? span?.end ?? now;
   const usage = usageOf(run.nodes.map((node) => nodeAt(node, at)));
   const node = run.nodes.find((item) => item.id === selected);
+  const agents = run.nodes.filter((item) => item.kind === "agent" && item.startedAt).length;
   const facts = [
-    `${run.nodes.filter((item) => item.kind === "agent" && item.startedAt).length} agents`,
+    `${agents} ${agents === 1 ? "agent" : "agents"}`,
     span ? formatDuration(at - span.start) : null,
     `${formatTokens(usage.input + usage.output)} tokens`,
   ].filter(Boolean);

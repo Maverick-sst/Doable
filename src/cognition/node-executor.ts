@@ -33,7 +33,7 @@ import { assertModelTokenBudget } from "@/src/runtime/model-budget";
 import { checksAvailable } from "@/src/runtime/checks";
 import { markNotesRead, mustHold, steeringNotes } from "@/src/runtime/control";
 import { mcpToolsForAgents } from "@/src/runtime/mcp/tools";
-import { listSkills, skillTool } from "@/src/runtime/skills";
+import { listSkills, requestedSkills, skillTool } from "@/src/runtime/skills";
 import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
@@ -403,20 +403,33 @@ async function markNodeIncomplete(
   }
 }
 
+async function pickedModel(projectId: string): Promise<string | undefined> {
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { model: true },
+  });
+  return project?.model ?? undefined;
+}
+
 /** What the user connected beyond the built-in tools. */
 async function extensionTools(
   projectId: string,
   userId: string,
 ): Promise<{ definitions: ToolDefinition[]; unavailable: string[] }> {
-  const [github, mcp, skills] = await Promise.all([
+  const [github, mcp, skills, calls] = await Promise.all([
     hasGitHubReadAccess(projectId, userId).catch(() => false),
     mcpToolsForAgents(),
     listSkills(),
+    prisma.message.findMany({
+      where: { projectId, role: "USER", content: { contains: "/" } },
+      select: { content: true },
+    }),
   ]);
+  const requested = requestedSkills(skills, calls.map((message) => message.content));
   return {
     definitions: [
       ...(github ? githubToolDefinitions : []),
-      ...(skills.length > 0 ? [skillTool(skills)] : []),
+      ...(skills.length > 0 ? [skillTool(skills, requested)] : []),
       ...mcp.definitions,
     ],
     unavailable: mcp.unavailable,
@@ -463,6 +476,8 @@ export async function executeNode(
     needsJson: nodeConfig.outputMode === "structured_json",
     localOnly: resolveLocalOnly(),
     allowFallback: agentConfig.modelPolicy.allowFallback,
+    // Read per agent, so that a switch applies from the next one on.
+    preferredModelId: await pickedModel(projectId),
   };
   // Route before any DB transition or model call: an unroutable node fails
   // fast with an actionable configuration error.

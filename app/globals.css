@@ -310,7 +310,7 @@ code {
 }
 
 /* The whole box lights up while typing, instead of an outline inside it. */
-.composer-frame textarea:focus-visible {
+.composer-frame :is(textarea, input):focus-visible {
   outline: none;
 }
 

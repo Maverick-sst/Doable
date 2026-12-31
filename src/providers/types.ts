@@ -59,6 +59,8 @@ export interface ModelProvider {
   readonly capabilities: ProviderCapabilities;
   /** Embedding model identity, so cached vectors invalidate on a model change. */
   readonly embeddingModelId: string | null;
+  /** Names of the chat models it offers right now. */
+  models(): Promise<string[]>;
   chat(request: ChatRequest): Promise<ChatResult>;
   embed(request: EmbeddingRequest): Promise<number[]>;
 }

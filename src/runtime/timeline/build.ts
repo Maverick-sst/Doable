@@ -18,6 +18,7 @@ export type TimelineItem = { id: string; at: string } & (
       /** Agents that read a note sent while they worked; null for the rest. */
       readBy: string[] | null;
     }
+  | { kind: "summary"; text: string }
   | { kind: "plan"; summary: string; features: string[]; decided: boolean }
   | {
       kind: "agent";
@@ -52,6 +53,7 @@ export interface TimelineRecords {
     phase: string;
     steer: boolean;
     readBy: string[];
+    summary: boolean;
     createdAt: Date;
   }[];
   plan: { id: string; content: unknown; createdAt: Date } | null;
@@ -195,14 +197,20 @@ function checkItem(report: TimelineRecords["reports"][number]): TimelineItem {
 export function buildTimeline(records: TimelineRecords): TimelineItem[] {
   const items: TimelineItem[] = records.messages
     .filter((message) => message.role === "USER" || message.role === "ASSISTANT")
-    .map((message) => ({
+    .map((message) => {
+      const at = message.createdAt.toISOString();
+      if (message.summary) {
+        return { kind: "summary" as const, id: message.id, at, text: message.content };
+      }
+      return {
       kind: "message" as const,
       id: message.id,
-      at: message.createdAt.toISOString(),
+      at,
       role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
       text: message.content,
       readBy: message.steer ? message.readBy : null,
-    }));
+      };
+    });
 
   if (records.plan) {
     const content = record(records.plan.content);

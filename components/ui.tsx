@@ -220,3 +220,50 @@ export function EmptyState({
     </div>
   );
 }
+
+/** Looks like a switch. With `onChange` it is one; without, its row is the control. */
+export function Switch({
+  on,
+  label,
+  disabled = false,
+  onChange,
+}: {
+  on: boolean;
+  label?: string;
+  disabled?: boolean;
+  onChange?: (on: boolean) => void;
+}) {
+  const track = cn(
+    "relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-60",
+    on ? "bg-brand" : "bg-line-strong",
+  );
+  const knob = (
+    <span
+      className={cn(
+        "absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform",
+        on && "translate-x-4",
+      )}
+    />
+  );
+  if (!onChange) {
+    return (
+      <span className={track}>
+        {knob}
+        <span className="sr-only">{on ? "On" : "Off"}</span>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={track}
+    >
+      {knob}
+    </button>
+  );
+}

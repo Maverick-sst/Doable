@@ -66,6 +66,7 @@ export function Home() {
   const [kind, setKind] = useState<(typeof KINDS)[number]>(KINDS[0]);
   const [mode, setMode] = useState<Mode>("plan");
   const [prompt, setPrompt] = useState("");
+  const [model, setModel] = useState<string | null>(null);
   const [liveOnly, setLiveOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function Home() {
       const response = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: projectNameFrom(prompt), domain: kind.domain }),
+        body: JSON.stringify({ name: projectNameFrom(prompt), domain: kind.domain, model }),
       });
       const data = (await response.json()) as { projectId?: string; error?: string };
       if (!response.ok || !data.projectId) throw new Error(data.error);
@@ -166,6 +167,9 @@ export function Home() {
                 mode={mode}
                 onModeChange={setMode}
                 rows={4}
+                model={model}
+                onModel={setModel}
+                menuBelow
               />
             </div>
             {error ? (

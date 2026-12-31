@@ -10,6 +10,10 @@ describe("project name from a prompt", () => {
     expect(projectNameFrom("I want to build a recipe box. It has tags.")).toBe("Recipe box");
   });
 
+  test("ignores skills called in front", () => {
+    expect(projectNameFrom("/house-style Build me a recipe box")).toBe("Recipe box");
+  });
+
   test("does not end on a cut-off word", () => {
     expect(projectNameFrom("Build me a simple counter with a reset button")).toBe(
       "Simple counter with a reset",
