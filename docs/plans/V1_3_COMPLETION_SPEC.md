@@ -38,7 +38,7 @@ custom domains. They answer Emergent's scale, not a local-first product.
 | G1 | `sharedTasks` is produced but never consumed. Frontend and backend run in parallel with no owner for `package.json` or config. | `transition-map.ts`, engineer prompts |
 | G2 | An iteration restarts at ARCHITECT, which sees neither the change's context nor existing files. | `start-hcr-workflow.ts`, `agent-registry.ts` |
 | G3 | Verification can pass on a blank or crashing page: the browser step is `required: false` and only HTTP 5xx fails it. | `verification/runner.ts` |
-| G4 | `INCOMPLETE` projects render as "Build is running" with no retry. | `components/project-workspace.tsx` |
+| G4 | `INCOMPLETE` projects render as "Build is running" with no retry. | `components/project-workspace.tsx`; the retry route already supports it |
 | G5 | Engineers have file tools only, so they cannot install, build or test before `mark_complete`. | `lib/tools.ts` |
 | G6 | File tree and scratchpad sit in the first user message and change every turn, so the cacheable prefix ends there. | `context-engine/assembler.ts` |
 | G7 | Tool history lives in memory; a worker crash restarts the node's loop. | `run-agent-turn.ts` |
@@ -104,7 +104,8 @@ the previous version live.
 
 ### P7 — Evals and hardening (G10, G11)
 - Phased prompts on one app; score = browser checks and code quality, plus cost.
-- CI for typecheck, tests, lint and build. Configurable Temporal port.
+- Extend CI (today: typecheck, unit tests, lint, build) with a Postgres service
+  and the mock-provider drills. Configurable Temporal port.
 - Full golden path in a real browser, with a real model.
 
 ## Decisions needed
