@@ -49,3 +49,99 @@ jobs:
             exit 1
           fi
           echo "No secret patterns found."
+
+  # Each drill runs the real worker against real Postgres and Temporal, with a
+  # scripted model. They are separate jobs because they compete for CPU.
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: graph
+            sandbox: "false"
+            run: |
+              scripts/run-drill.sh verify-local
+              scripts/run-drill.sh verify-context
+              scripts/run-drill.sh verify-memory
+              scripts/run-drill.sh verify-temporal
+              scripts/run-drill.sh verify-failure MOCK_FAIL_NODE=PLANNER
+              scripts/run-drill.sh verify-resume MOCK_FAIL_NODE=PLANNER MOCK_FAIL_TIMES=3
+              scripts/run-drill.sh verify-budget MOCK_NEVER_COMPLETE=1 NODE_MAX_ITERATIONS=3
+          - name: crash
+            sandbox: "true"
+            run: scripts/run-drill.sh verify-crash NO_WORKER=1 MOCK_EXTRA_TURNS=8 MOCK_DELAY_MS=400
+          - name: sandbox
+            sandbox: "true"
+            run: scripts/run-drill.sh verify-sandbox
+          - name: qa
+            sandbox: "true"
+            run: scripts/run-drill.sh verify-qa
+          - name: change
+            sandbox: "true"
+            run: |
+              scripts/run-drill.sh verify-change
+              scripts/run-drill.sh verify-change
+              scripts/run-drill.sh verify-change
+          - name: deploy
+            sandbox: "true"
+            run: scripts/run-drill.sh verify-deploy DEPLOY_HEALTH_TIMEOUT_MS=15000
+    name: drill (${{ matrix.name }})
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: doable
+          POSTGRES_PASSWORD: doable
+          POSTGRES_DB: doable
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U doable" --health-interval 2s
+          --health-timeout 5s --health-retries 20
+    env:
+      AUTH_MODE: local
+      DATABASE_DRIVER: pg
+      DATABASE_URL: postgresql://doable:doable@127.0.0.1:5432/doable
+      TEMPORAL_HOST: 127.0.0.1:7233
+      SANDBOX_ADAPTER: local
+      SANDBOX_ENABLED: ${{ matrix.sandbox }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+
+      - uses: temporalio/setup-temporal@v0
+
+      - run: bun install --frozen-lockfile
+
+      - run: bunx prisma generate && bunx prisma migrate deploy
+
+      - name: Prepare the local sandbox
+        if: matrix.sandbox == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq bubblewrap
+          # Ubuntu blocks unprivileged user namespaces unless told otherwise.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+
+      - name: Start Temporal
+        run: |
+          temporal server start-dev --headless --ip 127.0.0.1 > /tmp/temporal.log 2>&1 &
+          for _ in $(seq 60); do
+            temporal operator cluster health && exit 0
+            sleep 1
+          done
+          cat /tmp/temporal.log
+          exit 1
+
+      - name: Drill
+        run: ${{ matrix.run }}
