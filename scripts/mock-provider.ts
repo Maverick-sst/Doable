@@ -180,6 +180,7 @@ function nodeKind(messages: Message[]): string {
   if (system.includes("Senior Platform Engineer")) return "SCAFFOLD";
   if (system.includes("Senior Frontend Engineer")) return "FRONTEND";
   if (system.includes("Senior Backend Engineer")) return "BACKEND";
+  if (system.includes("Senior Repair Engineer")) return "REPAIR";
   return "UNKNOWN";
 }
 
@@ -312,6 +313,24 @@ function chatResponse(messages: Message[]) {
         ],
       },
     };
+  }
+
+  // Fixes the sandbox drill's fixtures: rewrite, check, finish.
+  if (kind === "REPAIR") {
+    const steps = [
+      {
+        name: "edit_file",
+        arguments: JSON.stringify({
+          path: "src/main.ts",
+          old_str: "",
+          new_str: 'document.body.innerHTML = "<h1>Repaired</h1>";\n',
+        }),
+      },
+      { name: "run_check", arguments: JSON.stringify({ check: "build" }) },
+      { name: "mark_complete", arguments: JSON.stringify({ summary: "Repaired" }) },
+    ];
+    const step = steps[Math.min(toolResults, steps.length - 1)];
+    return { message: { content: "", tool_calls: [{ function: step }] } };
   }
 
   const payload =

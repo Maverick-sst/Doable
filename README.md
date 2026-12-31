@@ -22,7 +22,7 @@ Describe → Discover → Approve → Build → Inspect → Verify → Keep
 | **Approve** | Discovery writes a validated, versioned `DISCOVERY_REQUIREMENT` artifact. Nothing is built before approval. |
 | **Build** | Temporal runs the HCR graph: architecture, research, PRD review, planning, frontend engineering, and backend engineering. |
 | **Inspect** | Every artifact is versioned. Generated files are editable in the workspace and mirrored in Postgres. |
-| **Verify** | An optional disposable Kubernetes sandbox runs install, build, tests, a live preview, and browser evidence. |
+| **Verify** | A disposable sandbox (local bubblewrap or Kubernetes) runs install, build, tests, a live preview, and a browser check. Agents use the same sandbox while they work. |
 | **Keep** | Workspaces live under `DOABLE_HOME`; export a clean ZIP or explicitly push to GitHub. |
 
 ## Application surface
@@ -79,9 +79,9 @@ Local Inter and JetBrains Mono font files are bundled under `public/fonts/`.
   your own.
 - **Postgres 16+ with the `vector` extension** if not using the compose file.
 - **Ollama** for fully local inference, or credentials for a remote provider.
-- **Kubernetes with an enforcing NetworkPolicy CNI** (Calico tested), `kubectl`,
-  and a built sandbox image only if you want workspace verification.
-- **Chrome/Chromium** on the host for screenshot evidence.
+- **bubblewrap** (`apt install bubblewrap`, Linux) for workspace verification, or
+  Kubernetes with an enforcing NetworkPolicy CNI, `kubectl` and a built image.
+- **Chrome/Chromium** on the host for the browser check and screenshots.
 
 ## Quick start
 
@@ -165,9 +165,23 @@ recorded as `embeddings.skipped`; builds still run.
 
 ### Sandbox verification
 
-The workspace check runs in a disposable Kubernetes namespace and pod: install,
-build, tests, preview server, and a browser probe. Commands come only from
-`package.json` and lockfiles, never from model output.
+The workspace check runs in a disposable sandbox: install, build, tests, preview
+server, and a browser probe. Commands come only from `package.json` and
+lockfiles, never from model output. The browser step fails on uncaught errors, a
+blank page, an HTTP error page, or missing scripts and styles.
+
+`SANDBOX_ADAPTER` picks the sandbox. `auto` (default) uses a reachable cluster,
+else the local one.
+
+| Adapter | Needs | Isolation |
+|---|---|---|
+| `local` | Linux and `bwrap` | Own namespaces, no network except HTTPS to package registries, memory/CPU limits through systemd. Shares the host kernel; disk use is not capped. |
+| `kubernetes` | Cluster and image | Pod with default-deny network policy and disk limits. |
+
+Agents call the same sandbox through the `run_check` tool (`install`, `build` or
+`test`) before they finish. It is hidden from them when no sandbox can run.
+
+For the Kubernetes adapter, build the image:
 
 ```bash
 docker build -f docker/sandbox/Dockerfile -t doable-sandbox:latest .
@@ -210,7 +224,7 @@ Start from `.env.example`. The most important groups are:
 | `NODE_BUDGET_*` / `NODE_MAX_ITERATIONS` | Bounded agent execution. |
 | `CONTEXT_TOKEN_BUDGET` | Assembled-context ceiling. |
 | `CACHE_*` | Derived-cache size, TTL, and disable switch. |
-| `SANDBOX_*` | Image, resource limits, timeouts, and output caps. |
+| `SANDBOX_*` | Adapter, image, resource limits, allowed hosts, timeouts, and output caps. |
 | `REPAIR_MAX_ATTEMPTS` | Bounded repair attempts. |
 | `DOABLE_BROWSER_PATH` | Host Chrome/Chromium used for visual evidence. |
 | `APP_ENCRYPTION_KEY` | AES-256-GCM key for stored GitHub tokens. |
@@ -284,7 +298,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/runtime/workspace` | Path safety, atomic writes, manifest, ZIP export. |
 | `src/runtime/cache` | Scoped derived-state cache; fail-open. |
 | `src/runtime/memory` | Episodic, semantic, procedural, and preference memory plus curation. |
-| `src/runtime/sandbox` | Sandbox contract, command planning, Kubernetes adapter. |
+| `src/runtime/sandbox` | Sandbox contract, command planning, local and Kubernetes adapters. |
 | `src/runtime/verification` | Runner, evidence, and the only manual verification start seam. |
 | `src/runtime/repair` | Bounded evidence-driven source repair. |
 | `src/runtime/github` | GitHub reads and atomic workspace pushes. |
@@ -355,7 +369,7 @@ src/runtime/
   state/              Canonical project/workflow/execution/node transitions
   cache/              Hot + durable scoped derived cache
   memory/             Layered memory and deterministic curation
-  sandbox/            Sandbox contract and Kubernetes adapter
+  sandbox/            Sandbox contract, local and Kubernetes adapters
   verification/       Runner, evidence, verification start
   repair/             Bounded evidence-driven repair
   github/             GitHub integration and pushes
@@ -402,7 +416,6 @@ environment:
 - Full browser E2E golden path (`create → discovery → approve → build →
   inspect → export`).
 - Live sandbox verification and repair against a real Calico cluster.
-- Worker restart during an in-flight activity.
 - Production desktop packaging.
 
 See `docs/architecture/current-state.md` and
@@ -417,7 +430,7 @@ See `docs/architecture/current-state.md` and
 | Build never starts | Worker running? Temporal reachable? Check `/settings` and Temporal UI. |
 | No eligible model | Check `MODEL_PROVIDER`, model IDs, `MODEL_LOCAL_ONLY`, and `/settings`. |
 | Semantic search skipped | Provider has no embeddings endpoint; builds continue. |
-| Verification `BLOCKED` | `kubectl`, cluster, NetworkPolicy CNI, or sandbox image unavailable. |
+| Verification `BLOCKED` | The report names the reason per adapter: install `bubblewrap`, or check `kubectl`, the cluster and the image. |
 | No screenshot evidence | Set `DOABLE_BROWSER_PATH` to a host Chrome/Chromium binary. |
 | GitHub push unavailable | Configure `APP_ENCRYPTION_KEY` and a token in Settings, or `GITHUB_TOKEN`. |
 

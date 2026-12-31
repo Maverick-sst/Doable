@@ -4,6 +4,8 @@ import path from "node:path";
 export interface BrowserEvidence {
   available: boolean;
   reason?: string;
+  /** Chrome is installed but the check itself broke; says nothing about the app. */
+  probeError?: string;
   url?: string;
   title?: string;
   httpStatus?: number;
@@ -13,7 +15,11 @@ export interface BrowserEvidence {
   pageErrors: string[];
   failedRequests: Array<{ url: string; error: string }>;
   blockedRequests: string[];
-  httpErrors: Array<{ url: string; status: number }>;
+  httpErrors: Array<{ url: string; status: number; resourceType?: string }>;
+  /** False when the rendered page shows no text, media or controls. */
+  hasContent?: boolean;
+  /** The page did not load although the browser itself works. */
+  navigationError?: string;
   domSnapshot?: string;
   durationMs: number;
 }
@@ -105,19 +111,70 @@ function bounded(value: string, max = 2_000): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
+const ASSET_TYPES = new Set(["script", "stylesheet", "document"]);
+
+function isSameOrigin(url: string, previewUrl: string | undefined): boolean {
+  try {
+    return previewUrl !== undefined && new URL(url).origin === new URL(previewUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What a user opening the app would call broken. Console errors and third
+ * party requests are evidence only: they are too often noise to fail on.
+ */
+export function browserProblems(evidence: BrowserEvidence): string[] {
+  if (!evidence.available) return [];
+  if (evidence.navigationError) {
+    return [`The page did not load: ${evidence.navigationError}`];
+  }
+  const problems: string[] = [];
+  if ((evidence.httpStatus ?? 0) >= 400) {
+    problems.push(`The page returned HTTP ${evidence.httpStatus}`);
+  }
+  for (const message of evidence.pageErrors) {
+    problems.push(`Uncaught error: ${message}`);
+  }
+  if (evidence.hasContent === false) {
+    problems.push("The page is blank: no visible text, media or controls");
+  }
+  for (const failure of evidence.failedRequests) {
+    // Navigations and prefetches cancel requests on purpose.
+    if (failure.error.includes("ERR_ABORTED")) continue;
+    if (isSameOrigin(failure.url, evidence.url)) {
+      problems.push(`Request failed: ${failure.url} (${failure.error})`);
+    }
+  }
+  for (const failure of evidence.httpErrors) {
+    if (!isSameOrigin(failure.url, evidence.url)) continue;
+    // A signed-out app may answer 401 to a fetch; a missing script is broken.
+    if (failure.status >= 500 || ASSET_TYPES.has(failure.resourceType ?? "")) {
+      problems.push(`HTTP ${failure.status}: ${failure.url}`);
+    }
+  }
+  return [...new Set(problems)].slice(0, 20);
+}
+
 /**
  * Browser probe for the live preview. The browser runs on the host because
  * the sandbox has no Chromium; requests to private networks (other than the
  * loopback preview itself) are blocked by an explicit route guard.
  */
-export async function captureBrowserEvidence(input: {
-  projectId: string;
-  runId: string;
-  previewUrl: string;
-  timeoutMs?: number;
-}): Promise<BrowserEvidence> {
-  const started = Date.now();
-  const empty: BrowserEvidence = {
+export async function captureBrowserEvidence(
+  input: BrowserProbeInput,
+): Promise<BrowserEvidence> {
+  const first = await probeWithin(PROBE_TIMEOUT_MS, input);
+  return first.probeError ? probeWithin(PROBE_TIMEOUT_MS, input) : first;
+}
+
+const SCREENSHOT_TIMEOUT_MS = 10_000;
+/** Above every timeout inside one probe, so it only catches a hung browser. */
+const PROBE_TIMEOUT_MS = 90_000;
+
+function emptyEvidence(): BrowserEvidence {
+  return {
     available: false,
     consoleErrors: [],
     pageErrors: [],
@@ -126,6 +183,41 @@ export async function captureBrowserEvidence(input: {
     httpErrors: [],
     durationMs: 0,
   };
+}
+
+async function probeWithin(
+  limitMs: number,
+  input: BrowserProbeInput,
+): Promise<BrowserEvidence> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<BrowserEvidence>((resolve) => {
+    timer = setTimeout(
+      () =>
+        resolve({
+          ...emptyEvidence(),
+          probeError: "The browser stopped responding",
+          durationMs: limitMs,
+        }),
+      limitMs,
+    );
+  });
+  try {
+    return await Promise.race([probeOnce(input), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface BrowserProbeInput {
+  projectId: string;
+  runId: string;
+  previewUrl: string;
+  timeoutMs?: number;
+}
+
+async function probeOnce(input: BrowserProbeInput): Promise<BrowserEvidence> {
+  const started = Date.now();
+  const empty = emptyEvidence();
 
   let playwright: typeof import("playwright-core");
   try {
@@ -151,13 +243,13 @@ export async function captureBrowserEvidence(input: {
       browser = await playwright.chromium.launch({
         headless: true,
         executablePath,
-        args: ["--disable-dev-shm-usage", "--disable-gpu"],
+        args: ["--disable-dev-shm-usage"],
       });
     } catch {
       browser = await playwright.chromium.launch({
         headless: true,
         executablePath,
-        args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
+        args: ["--no-sandbox", "--disable-dev-shm-usage"],
       });
     }
 
@@ -180,7 +272,7 @@ export async function captureBrowserEvidence(input: {
     const pageErrors: string[] = [];
     const failedRequests: Array<{ url: string; error: string }> = [];
     const blockedRequests: string[] = [];
-    const httpErrors: Array<{ url: string; status: number }> = [];
+    const httpErrors: BrowserEvidence["httpErrors"] = [];
 
     page.on("console", (message) => {
       if (message.type() === "error") {
@@ -203,14 +295,31 @@ export async function captureBrowserEvidence(input: {
         httpErrors.push({
           url: bounded(response.url(), 500),
           status: response.status(),
+          resourceType: response.request().resourceType(),
         });
       }
     });
 
-    const response = await page.goto(input.previewUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: input.timeoutMs ?? 30_000,
-    });
+    let response: Awaited<ReturnType<typeof page.goto>>;
+    try {
+      response = await page.goto(input.previewUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: input.timeoutMs ?? 30_000,
+      });
+    } catch (error) {
+      return {
+        ...empty,
+        available: true,
+        url: input.previewUrl,
+        navigationError: bounded(
+          error instanceof Error ? error.message : String(error),
+          500,
+        ),
+        consoleErrors,
+        pageErrors,
+        durationMs: Date.now() - started,
+      };
+    }
     await page.waitForTimeout(1_500);
     try {
       await page.waitForLoadState("networkidle", { timeout: 5_000 });
@@ -218,16 +327,32 @@ export async function captureBrowserEvidence(input: {
       // Long-polling apps are still inspectable.
     }
 
-    const screenshot = await page.screenshot({
-      fullPage: true,
-      animations: "disabled",
-      timeout: 20_000,
+    // Evidence for people, not part of the verdict: Chrome can fail to draw
+    // one on a busy machine while the page itself is fine.
+    let saved: Awaited<ReturnType<typeof saveEvidenceScreenshot>> | null = null;
+    try {
+      const screenshot = await page.screenshot({
+        fullPage: true,
+        animations: "disabled",
+        timeout: SCREENSHOT_TIMEOUT_MS,
+      });
+      saved = await saveEvidenceScreenshot(
+        input.projectId,
+        input.runId,
+        Buffer.from(screenshot),
+      );
+    } catch {
+      saved = null;
+    }
+
+    const hasContent = await page.evaluate(() => {
+      const body = document.body;
+      if (!body) return false;
+      if (body.innerText.trim().length > 0) return true;
+      return (
+        body.querySelector("img, svg, canvas, video, input, button, iframe") !== null
+      );
     });
-    const saved = await saveEvidenceScreenshot(
-      input.projectId,
-      input.runId,
-      Buffer.from(screenshot),
-    );
 
     const domSnapshot = bounded(await page.content(), 200_000);
 
@@ -236,8 +361,9 @@ export async function captureBrowserEvidence(input: {
       url: input.previewUrl,
       title: bounded(await page.title(), 500),
       httpStatus: response?.status(),
-      screenshotPath: saved.relativePath,
-      screenshotUrl: saved.url,
+      hasContent,
+      screenshotPath: saved?.relativePath,
+      screenshotUrl: saved?.url,
       consoleErrors: consoleErrors.slice(0, 50),
       pageErrors: pageErrors.slice(0, 50),
       failedRequests: failedRequests.slice(0, 50),
@@ -249,7 +375,7 @@ export async function captureBrowserEvidence(input: {
   } catch (error) {
     return {
       ...empty,
-      reason: bounded(error instanceof Error ? error.message : String(error), 500),
+      probeError: bounded(error instanceof Error ? error.message : String(error), 500),
       durationMs: Date.now() - started,
     };
   } finally {

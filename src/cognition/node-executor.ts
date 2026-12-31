@@ -31,6 +31,7 @@ import {
 } from "@/src/providers";
 import type { RouteRequirements, ToolDefinition } from "@/src/providers";
 import { assertModelTokenBudget } from "@/src/runtime/model-budget";
+import { checksAvailable } from "@/src/runtime/checks";
 import { clearTurns, loadTurnProgress, saveTurn } from "@/src/runtime/turns";
 import { handleToolCompletion } from "@/lib/toolCompletion";
 import { validateArtifact } from "./types/artifact-validators";
@@ -423,6 +424,10 @@ export async function executeNode(
   let effectiveConfig = agentConfig;
   let availableTools: readonly ToolDefinition[] = tools;
   if (nodeConfig.outputMode === "tool_calls") {
+    // Never offer a tool that cannot run here.
+    if (!(await checksAvailable())) {
+      availableTools = tools.filter((tool) => tool.function.name !== "run_check");
+    }
     let githubEnabled = false;
     try {
       githubEnabled = await hasGitHubReadAccess(projectId, input.userId);
@@ -440,7 +445,7 @@ export async function executeNode(
           ],
         },
       };
-      availableTools = [...tools, ...githubToolDefinitions];
+      availableTools = [...availableTools, ...githubToolDefinitions];
     }
   }
 

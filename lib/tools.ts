@@ -75,6 +75,23 @@ export const tools = [
   {
     type: "function",
     function: {
+      name: "run_check",
+      description:
+        "Run the project's own install, build or test script in a sandbox and get its output. " +
+        "Dependencies are installed automatically before build and test.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          check: { type: "string", enum: ["install", "build", "test"] },
+        },
+        required: ["check"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "mark_complete",
       description:
         "Call ONLY when the assigned work is fully complete and the project is runnable.",

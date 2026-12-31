@@ -46,16 +46,21 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
   SCAFFOLD_ENG: versionedPrompt(
     "scaffold-engineer-system",
     SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
+    "1.1.0",
   ),
   FRONTEND_ENG: versionedPrompt(
     "frontend-engineer-system",
     FRONTEND_ENGINEER_SYSTEM_PROMPT,
-    "1.1.0",
+    "1.2.0",
   ),
   BACKEND_ENG: versionedPrompt(
     "backend-engineer-system",
     BACKEND_ENGINEER_SYSTEM_PROMPT,
+    "1.2.0",
+  ),
+  REPAIR_ENG: versionedPrompt(
+    "repair-engineer-system",
+    REPAIR_ENGINEER_SYSTEM_PROMPT,
     "1.1.0",
   ),
-  REPAIR_ENG: versionedPrompt("repair-engineer-system", REPAIR_ENGINEER_SYSTEM_PROMPT),
 };

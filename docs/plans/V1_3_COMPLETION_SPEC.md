@@ -78,7 +78,7 @@ order; resume works at `SCAFFOLD` and at both engineers. **Met with the mock
 provider.** Not yet run with a real model, so how often one needs a retry to
 satisfy the stricter plan rules is unmeasured.
 
-### P2 — Sandbox as a tool (G5, G3)
+### P2 — Sandbox as a tool (G5, G3) — delivered 2026-12-31
 - `run_check(install|build|test)` for engineers. The model picks a name; commands
   still come from `package.json`, never from the model.
 - One sandbox per build, reused across calls, destroyed at the end.
@@ -86,7 +86,9 @@ satisfy the stricter plan rules is unmeasured.
   page errors, an empty body, or failed same-origin requests.
 
 **Accept:** a fixture with a type error and one with a blank page both fail, are
-repaired, and pass; a healthy fixture passes first time.
+repaired, and pass; a healthy fixture passes first time. **Met** on the local
+bubblewrap adapter by `scripts/verify-sandbox.ts`. The Kubernetes adapter was
+changed to match but has not run on a cluster.
 
 ### P3 — Separate QA (feature list)
 - Turn PRD acceptance criteria into a stored feature list; all start `failing`.
@@ -134,9 +136,10 @@ the previous version live.
    Local Docker, then local Kubernetes, then ECR and EKS with the same image and
    workflow contracts. The AWS step creates billable resources, so it needs
    explicit approval when reached.
-2. **Docker access: still open.** The sandbox (P2 onward) needs the Docker
-   daemon, which needs the maintainer's password to start. Database and Temporal
-   drills do not: they pass on embedded Postgres (PGlite) and a separate
+2. **Docker access: no longer blocks the sandbox**, which runs on bubblewrap.
+   Docker is only needed for the Kubernetes adapter and image-based deploys. The
+   daemon needs the maintainer's password to start. Database and Temporal drills
+   do not need it either: they pass on embedded Postgres (PGlite) and a separate
    `temporal server start-dev`.
 
 [1]: https://temporal.io/resources/case-studies/emergent
