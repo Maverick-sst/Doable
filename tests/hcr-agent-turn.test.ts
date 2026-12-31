@@ -484,4 +484,45 @@ describe("Continuing after a crash", () => {
     });
     expect(outcome.status).toBe("incomplete");
   });
+
+  test("a held turn stops before the model, or before its tools, and loses nothing", async () => {
+    const holds = [false, true, true, false, false, false, false];
+    const { model, calls } = queueModel([
+      result({ toolCalls: [toolCall("create_file", { path: "a" }, "c1")] }),
+      result({ toolCalls: [toolCall("mark_complete", { summary: "done" }, "c2")] }),
+    ]);
+    const store = new Map<number, Saved>();
+    const executed: string[] = [];
+    const run = (resumeFrom?: AgentTurnProgress) =>
+      runAgentTurn({
+        config: AGENT_DEFINITIONS.FRONTEND_ENG,
+        mode: "tool_calls",
+        messages: [],
+        tools: modelTools,
+        maxIterations: 5,
+        model,
+        resumeFrom,
+        shouldHold: async () => holds.shift() ?? false,
+        saveTurn: async (turn) => void store.set(turn.iteration, structuredClone(turn)),
+        toolRunner: {
+          execute: async ({ name }) => {
+            executed.push(name);
+            return { content: "ok", completesTurn: name === "mark_complete" };
+          },
+        },
+      });
+    const saved = (): AgentTurnProgress => ({
+      iterations: store.size,
+      elapsedMs: 0,
+      toolHistory: [...store.values()].flatMap((turn) => turn.entries),
+    });
+
+    expect((await run()).status).toBe("held");
+    expect([calls.length, executed.length]).toEqual([1, 0]);
+    // The saved call runs first; then the turn is held before the next model call.
+    expect((await run(saved())).status).toBe("held");
+    expect([calls.length, executed.length]).toEqual([1, 1]);
+    expect((await run(saved())).status).toBe("completed");
+    expect(executed).toEqual(["create_file", "mark_complete"]);
+  });
 });

@@ -59,7 +59,8 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/hcr/agent-turn` | Shared model/tool loop with validation, allow-lists, and bounds. |
 | `src/hcr/context-engine` | Retrieval plus pure deterministic context assembly. |
 | `src/cognition/node-executor.ts` | Bounded node execution; no orchestration events. |
-| `src/runtime/state` | One idempotent failure/success/cancel/retry transition. |
+| `src/runtime/state` | One idempotent failure/success/cancel/retry/pause transition. |
+| `src/runtime/control` | What agents ask between model calls: hold, stop, or a new note from the user. |
 | `src/runtime/artifacts` | The only artifact write path; revisions per `(projectId, type)`. |
 | `src/runtime/files` | DB metadata + workspace bytes + embeddings. |
 | `src/runtime/workspace` | Path safety, atomic writes, manifest, ZIP export. |
@@ -72,7 +73,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 | `src/runtime/run-graph` | Read-only: one build or change as a graph, with what followed it. No prompts or file contents. |
 | `src/runtime/timeline` | Read-only: messages, agent steps, checks and deployments as one ordered list. |
 | `src/runtime/github` | GitHub reads and atomic workspace pushes. |
-| `src/temporal/runtime` | The only build-start/cancel/retry boundary. |
+| `src/temporal/runtime` | The only build-start/cancel/retry/pause boundary. |
 
 ## Invariants
 
@@ -113,7 +114,7 @@ metadata; generated workspaces under `DOABLE_HOME` are separate.
 |---|---|
 | Projects | `/api/projects`, `/api/projects/[id]` |
 | Discovery | `/api/projects/[id]/discovery`, `/api/projects/[id]/chat` |
-| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,live,hcr,cancel,retry}` |
+| Build lifecycle | `/api/projects/[id]/{status,timeline,graph,live,hcr,cancel,retry,pause,steer}` |
 | Artifacts and files | `/api/projects/[id]/{artifacts,files,files/[fileId]}` |
 | Verification | `/api/projects/[id]/verifications`, `/evidence/[...path]` |
 | Export | `/api/projects/[id]/export` |

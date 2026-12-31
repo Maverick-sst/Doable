@@ -74,10 +74,13 @@ export const HEARTBEAT_INTERVAL_MS = intFromEnv(
   30_000,
 );
 
-/** Total workflow ceiling. A backstop; per-node budgets bind first. */
+/**
+ * Total workflow ceiling. A backstop: per-node budgets bind first. It includes
+ * the time a build is paused, so it is long.
+ */
 export const HCR_WORKFLOW_TIMEOUT: Duration = `${intFromEnv(
   "HCR_WORKFLOW_TIMEOUT_HOURS",
-  12,
+  24 * 30,
 )} hours`;
 
 /** Bounded total time for one activity attempt including retries. */

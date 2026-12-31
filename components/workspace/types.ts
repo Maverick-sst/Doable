@@ -37,6 +37,7 @@ export interface ProjectStatus {
   built: boolean;
   failureReason: string | null;
   build: {
+    status: string;
     workflowId: string;
     execution: {
       id: string;

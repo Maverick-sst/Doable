@@ -141,6 +141,10 @@ model Message {
   phase       MessagePhase @default(BUILD)
   workflowId  String?
   executionId String?
+  /// Sent while agents were working, for them to take into account.
+  steer       Boolean      @default(false)
+  /// The agents that have had a steering message in front of them.
+  readBy      NodeType[]   @default([])
 
   @@index([projectId, phase, createdAt])
 }

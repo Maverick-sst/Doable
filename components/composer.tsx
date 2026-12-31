@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpIcon, StopIcon } from "./icons";
+import { ArrowUpIcon, PauseIcon, StopIcon } from "./icons";
 import { cn } from "./ui";
 
 export type Mode = "plan" | "build";
@@ -34,6 +34,7 @@ export function Composer({
   value,
   onChange,
   onSubmit,
+  onPause,
   onStop,
   label,
   placeholder,
@@ -47,7 +48,8 @@ export function Composer({
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  /** Present while something can be stopped; replaces the send button. */
+  /** Present while something can be held or stopped. */
+  onPause?: () => void;
   onStop?: () => void;
   label: string;
   placeholder: string;
@@ -125,29 +127,37 @@ export function Composer({
                 ))}
               </div>
             ) : null}
-            {onStop ? (
-              <button
-                type="button"
-                aria-label="Stop"
-                onClick={onStop}
-                disabled={busy}
-                className="grid h-8 w-11 place-items-center rounded-full bg-accent text-accent-foreground disabled:opacity-50"
-              >
-                <StopIcon />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                aria-label="Send"
-                disabled={!canSend}
-                className={cn(
-                  "grid h-8 w-11 place-items-center rounded-full",
-                  canSend ? "bg-send text-send-ink" : "bg-hover text-faint",
-                )}
-              >
-                <ArrowUpIcon />
-              </button>
+            {(
+              [
+                ["Pause", onPause, PauseIcon],
+                ["Stop", onStop, StopIcon],
+              ] as const
+            ).map(([name, act, Icon]) =>
+              act ? (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={name}
+                  title={name}
+                  onClick={act}
+                  disabled={busy}
+                  className="grid size-8 place-items-center rounded-full border border-line text-muted hover:bg-hover hover:text-ink disabled:opacity-50"
+                >
+                  <Icon />
+                </button>
+              ) : null,
             )}
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={!canSend}
+              className={cn(
+                "grid h-8 w-11 place-items-center rounded-full",
+                canSend ? "bg-send text-send-ink" : "bg-hover text-faint",
+              )}
+            >
+              <ArrowUpIcon />
+            </button>
           </div>
         </div>
       </div>

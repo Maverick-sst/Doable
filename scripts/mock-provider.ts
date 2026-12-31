@@ -336,6 +336,19 @@ function chatResponse(messages: Message[]) {
     return { message: { content: "", tool_calls: [{ function: step }] } };
   }
 
+  // Steering drill: create the files the user asked for while it worked.
+  if (kind === "FRONTEND") {
+    const asked = messages.at(-1)?.content?.split("=== NEW FROM THE USER")[1] ?? "";
+    const done = JSON.stringify(messages.map((message) => message.tool_calls));
+    const path = [...asked.matchAll(/create (\S+\.txt)/g)]
+      .map(([, name]) => name)
+      .find((name) => !done.includes(name));
+    if (path) {
+      const file = { name: "create_file", arguments: JSON.stringify({ path, content: "ok\n" }) };
+      return { message: { content: "", tool_calls: [{ function: file }] } };
+    }
+  }
+
   if (kind === "SCAFFOLD" || kind === "FRONTEND" || kind === "BACKEND") {
     if (toolResults > 0 && toolResults <= extraTurns && kind !== "SCAFFOLD") {
       return {

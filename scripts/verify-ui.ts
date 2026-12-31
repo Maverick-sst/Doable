@@ -31,8 +31,7 @@ async function ideaToCode(page: Page, shoot: Shoot): Promise<void> {
   const status = (await live).status();
   if (status !== expected) throw new Error(`Live updates answered ${status}`);
   await page.getByRole("button", { name: "Looks good, build it" }).click();
-  await page.getByText("Your app is taking shape").waitFor();
-  await shoot("building");
+  await pauseAndSteer(page, shoot);
   await page.getByLabel("Code", { exact: true }).click();
   await page.locator('button[title="package.json"]').click();
   await page.locator(".cm-content").waitFor();
@@ -55,6 +54,21 @@ async function previewToLive(page: Page, id: string, shoot: Shoot): Promise<void
   const card = page.getByRole("region", { name: "Deployment" });
   await card.getByText("Live", { exact: true }).waitFor();
   await shoot("live");
+}
+
+/** Holds the build, says something, and sees that an agent read it. */
+async function pauseAndSteer(page: Page, shoot: Shoot): Promise<void> {
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByText("The build is paused").waitFor();
+  await page.getByText("Your app is taking shape").waitFor();
+  const box = page.getByLabel("Message the agents");
+  await box.fill("Keep the buttons large");
+  await box.press("Enter");
+  await page.getByText("Not read yet").waitFor();
+  await page.getByText("Pausing after this step").waitFor({ state: "hidden" });
+  await shoot("paused");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByText(/^Read by /).waitFor();
 }
 
 async function underTheHood(page: Page, shoot: Shoot): Promise<void> {

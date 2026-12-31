@@ -270,6 +270,8 @@ async function runToolTurn(
     return false;
   }
 
+  const hold = async (): Promise<boolean> => (await input.shouldHold?.()) ?? false;
+
   if (await runCalls(unansweredCalls(toolHistory))) {
     return { status: "completed", output: null, ...settle() };
   }
@@ -278,6 +280,7 @@ async function runToolTurn(
     if (now() - startedAt >= wallClockMs) {
       return { status: "incomplete", reason: "wall_clock", ...settle() };
     }
+    if (await hold()) return { status: "held", ...settle() };
     iterations++;
 
     const messages = input.nextMessages
@@ -308,6 +311,7 @@ async function runToolTurn(
     }
 
     await save();
+    if (await hold()) return { status: "held", ...settle() };
     if (await runCalls(response.toolCalls)) {
       return { status: "completed", output: null, ...settle() };
     }

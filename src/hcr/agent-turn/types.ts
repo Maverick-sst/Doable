@@ -92,6 +92,11 @@ export interface RunAgentTurnInput {
     entries: AgentToolHistoryEntry[];
     elapsedMs: number;
   }) => Promise<void>;
+  /**
+   * Asked before each model call and before its tool calls run. Progress is
+   * saved at both points, so a held turn continues where it was.
+   */
+  shouldHold?: () => Promise<boolean>;
   now?: () => number;
 }
 
@@ -110,6 +115,7 @@ export type AgentTurnOutcome =
       status: "incomplete";
       reason: "iterations" | "wall_clock";
     })
+  | (AgentTurnOutcomeBase & { status: "held" })
   | (AgentTurnOutcomeBase & { status: "stopped" });
 
 /** Model output could not be parsed/validated within the retry bound. */

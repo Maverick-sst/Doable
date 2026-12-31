@@ -76,6 +76,17 @@ tool. A failed must-have fails the check and goes to repair.
 Repair is verify → repair → verify, bounded by `REPAIR_MAX_ATTEMPTS` (1–3,
 default 2). Only a fresh `PASSED` report marks the workspace verified.
 
+## Pausing and steering a build
+
+**Pause** holds a build before its next model call. A step that is a single
+model call finishes first. The work is kept, no worker is occupied, and the
+build can continue after a restart. **Stop** ends it at the same point.
+
+Messages sent while a build runs are notes to the agents. They reach the next
+model call and every later step, including checks and repairs, and the
+conversation shows who read them. An agent cannot finish while a note is unread.
+Notes cannot widen a change: files outside its plan stay read-only.
+
 ## Changing a finished app
 
 Once a build has finished, a new prompt is a change. A change planner reads the

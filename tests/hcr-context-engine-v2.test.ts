@@ -60,6 +60,7 @@ function baseSelection(): SelectionInput {
     messages: [],
     toolHistory: [],
     scratchpad: [],
+    steering: [],
   };
 }
 

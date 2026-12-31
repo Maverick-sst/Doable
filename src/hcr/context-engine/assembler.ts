@@ -72,6 +72,18 @@ ${notes.map((note) => `- ${note}`).join("\n")}
 `;
 }
 
+/** Last, so that it outweighs the older instructions it corrects. */
+function steeringSection(steering: string[] = []): string[] {
+  if (steering.length === 0) return [];
+  return [
+    `=== NEW FROM THE USER, SENT WHILE YOU WORK ===
+${steering.map((note) => `- ${note}`).join("\n")}
+
+Follow these where they concern your task. Where they disagree with earlier
+instructions or documents, these win, and later ones win over earlier ones.`,
+  ];
+}
+
 /**
  * Pure context assembly: the rendering half of `buildNodeContext`, moved
  * with the same section headers, flags and budgets (last-8 scratchpad).
@@ -217,6 +229,11 @@ ${task}
     { role: "user", content: stableContent },
     ...historyMessages,
     ...toolMessages,
-    { role: "user", content: [...liveSections, prompt].join("\n\n") },
+    {
+      role: "user",
+      content: [...liveSections, prompt, ...steeringSection(currentContext.steering)].join(
+        "\n\n",
+      ),
+    },
   ];
 }

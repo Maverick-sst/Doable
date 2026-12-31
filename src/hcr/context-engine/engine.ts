@@ -110,6 +110,7 @@ export async function buildContext(
     messages,
     toolHistory: callerInputs.toolHistory,
     scratchpad: callerInputs.currentContext.scratchpad,
+    steering: callerInputs.currentContext.steering ?? [],
   });
 
   const messagesOut = assembleContext({

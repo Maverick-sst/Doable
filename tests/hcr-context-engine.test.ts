@@ -32,6 +32,15 @@ function baseInput(): AssembleContextInput {
 }
 
 describe("Context assembly ordering", () => {
+  test("what the user adds during the work comes last, after the prompt", () => {
+    const input = baseInput();
+    const plain = String(assembleContext(input).at(-1)?.content);
+    input.currentContext = { ...input.currentContext, steering: ["Use blue", "No, green"] };
+    const steered = String(assembleContext(input).at(-1)?.content);
+    expect(steered.startsWith(plain)).toBe(true);
+    expect(steered.slice(plain.length)).toContain("- Use blue\n- No, green");
+  });
+
   test("structured mode emits [system, user-blob, prompt] with task fallback", () => {
     const messages = assembleContext(baseInput());
     expect(messages.length).toBe(3);

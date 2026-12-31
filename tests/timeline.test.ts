@@ -28,8 +28,8 @@ describe("timeline", () => {
     const items = buildTimeline(
       records({
         messages: [
-          { id: "m2", role: "USER", content: "Build it", phase: "BUILD", createdAt: at(5) },
-          { id: "m1", role: "USER", content: "Hi", phase: "DISCOVERY", createdAt: at(1) },
+          { id: "m2", role: "USER", content: "Build it", phase: "BUILD", steer: false, readBy: [], createdAt: at(5) },
+          { id: "m1", role: "USER", content: "Hi", phase: "DISCOVERY", steer: false, readBy: [], createdAt: at(1) },
         ],
         nodes: [node()],
         reports: [
@@ -62,8 +62,10 @@ describe("timeline", () => {
     ]);
   });
 
-  test("leaves out nodes that have not started", () => {
-    expect(buildTimeline(records({ nodes: [node({ status: "CREATED" })] }))).toEqual([]);
+  test("leaves out nodes that have not started, but keeps paused ones", () => {
+    expect(buildTimeline(records({ nodes: [node({ status: "CREATED", startedAt: null })] }))).toEqual([]);
+    const paused = buildTimeline(records({ nodes: [node({ status: "CREATED" })] }));
+    expect(paused.length).toBe(1);
   });
 
   test("a plan is decided once anything was built", () => {

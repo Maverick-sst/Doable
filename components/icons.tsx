@@ -34,6 +34,7 @@ export const ArrowDownIcon = icon(<path d="M12 5v14M6 13l6 6 6-6" />);
 export const StopIcon = icon(
   <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />,
 );
+export const PauseIcon = icon(<path d="M9 7v10M15 7v10" />);
 export const ChevronIcon = icon(<path d="m9 6 6 6-6 6" />);
 export const EyeIcon = icon(
   <>

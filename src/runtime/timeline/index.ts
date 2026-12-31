@@ -16,7 +16,15 @@ export async function projectTimeline(projectId: string): Promise<TimelineItem[]
     prisma.message.findMany({
       where: { projectId },
       orderBy: { createdAt: "asc" },
-      select: { id: true, role: true, content: true, phase: true, createdAt: true },
+      select: {
+        id: true,
+        role: true,
+        content: true,
+        phase: true,
+        steer: true,
+        readBy: true,
+        createdAt: true,
+      },
     }),
     prisma.artifact.findMany({
       where: { projectId, type: "DISCOVERY_REQUIREMENT" },
