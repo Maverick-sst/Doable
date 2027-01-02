@@ -63,6 +63,10 @@ nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
   flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; cursor: pointer;
   background: var(--ink); color: var(--page); font: 550 15px Inter, system-ui, sans-serif;
 }
+@media (max-width: 760px) {
+  .command { flex-direction: column; align-items: stretch; padding: 16px 8px 8px; }
+  .command code { white-space: normal; text-align: center; font-size: min(15px, 3.3vw); }
+}
 .next { margin-top: 18px; font-size: 15px; text-shadow: var(--shade); }
 .next a { text-underline-offset: 4px; }
 .window { width: min(1160px, 100% - 32px); margin: clamp(48px, 7vw, 84px) auto 0; }
