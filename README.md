@@ -39,8 +39,9 @@ Describe → Agree on a plan → Build → Check in a browser → Deploy → Cha
 
 ## Quick start
 
-You need [Node](https://nodejs.org) 22.9+ on Linux or macOS, and
-[Ollama](https://ollama.com) or an API key for a hosted model.
+You need Linux, [Node](https://nodejs.org) 22.9+, and [Ollama](https://ollama.com)
+or an API key for a hosted model. macOS is not tested yet, and checks and
+deployment need Linux.
 
 ```bash
 git clone https://github.com/Maverick-sst/Doable.git
@@ -53,7 +54,7 @@ stop; your projects are kept.
 
 With Docker, Postgres, Temporal and Redis run in containers. Without it they run
 as plain programs, except Redis, which is optional. Checks and deployment also
-need `bubblewrap` (Linux) or Docker, and Chrome or Chromium; `doable doctor` says
+need `bubblewrap` or Docker, and Chrome or Chromium; `doable doctor` says
 what is missing and how to install it.
 
 More: [the `doable` command](docs/guide.md#the-doable-command) ·

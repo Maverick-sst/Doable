@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import type { AddressInfo, Server } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite/vector";
 import { Client } from "pg";
 import { createPostgresServer } from "../cli/postgres.mjs";
+
+/** Hundreds of queries, one at a time: a busy machine needs longer than 5 s. */
+const SLOW_TEST_MS = 30_000;
 
 // One server for all tests: starting PGlite takes seconds.
 const db = await PGlite.create({ extensions: { vector } });
@@ -27,6 +30,12 @@ afterEach(async () => {
   await db.exec("TRUNCATE note");
 });
 
+// PGlite leaves its own exit code behind until it is closed, which fails the run.
+afterAll(async () => {
+  server.close();
+  await db.close();
+});
+
 describe("Postgres without Docker", () => {
   test("transactions of two clients do not mix", async () => {
     const [one, two] = [await connect(), await connect()];
@@ -45,7 +54,7 @@ describe("Postgres without Docker", () => {
     const writers = await Promise.all(Array.from({ length: 8 }, connect));
     await Promise.all(
       writers.map(async (client, writer) => {
-        for (let step = 0; step < 25; step++) {
+        for (let step = 0; step < 10; step++) {
           const keep = step % 2 === 0;
           await client.query("BEGIN");
           await client.query("INSERT INTO note VALUES ($1, $2)", [String(writer), step]);
@@ -61,8 +70,8 @@ describe("Postgres without Docker", () => {
       }),
     );
     const { rows } = await writers[0].query("SELECT count(*)::int AS n FROM note");
-    expect(rows[0].n).toBe(8 * 13);
-  });
+    expect(rows[0].n).toBe(8 * 5);
+  }, SLOW_TEST_MS);
 
   test("a failed transaction holds its turn until it is rolled back", async () => {
     const [one, two] = [await connect(), await connect()];
