@@ -164,9 +164,11 @@ added. A change cannot start while a check or repair is running.
 ## Deploying
 
 **Deploy** puts a version that passed verification live on this machine at
-a fixed `http://127.0.0.1:<port>/` address. Approval covers the exact files you
-see. A new version is built and checked next to the live one and takes over only
-when it works. The last three versions can be restored without a rebuild.
+a fixed `http://127.0.0.1:<port>/` address. The port belongs to that project
+until the project is deleted, even while its app is stopped. Approval covers the
+exact files you see. A new version is built and checked next to the live one and
+takes over only when it works. The last three versions can be restored without a
+rebuild.
 
 If a deployment fails, a deployer agent reads the log. It corrects deployment
 settings itself; for a fault in the code it explains the cause and offers a
