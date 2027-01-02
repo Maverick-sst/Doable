@@ -23,6 +23,7 @@ import * as target from "./local-target";
 export const DEPLOY_TARGET = "local";
 const KEPT_RELEASES = 3;
 const STAGE_OUTPUT_CHARS = 8_000;
+const DELETED_POLL_MS = 1_000;
 /** Older than the workflow may run, so nothing can still be working on it. */
 const STALE_MS = 3 * 60 * 60 * 1000;
 
@@ -183,6 +184,8 @@ interface StageResult {
 type StageRunner = (
   deployment: Deployment,
   config: DeployConfig,
+  /** Fires when the project is deleted. */
+  signal: AbortSignal,
 ) => Promise<StageResult>;
 
 const RUNNERS: Record<DeployStage, StageRunner> = {
@@ -195,9 +198,9 @@ const RUNNERS: Record<DeployStage, StageRunner> = {
     await target.saveSource(deployment.projectId, deployment.releaseId, files);
     return { ok: true, output: `${files.length} files, ${deployment.snapshotHash}` };
   },
-  async build(deployment, config) {
+  async build(deployment, config, signal) {
     if (deployment.releaseId !== deployment.id) return reused();
-    return target.buildRelease(deployment.projectId, deployment.releaseId, config);
+    return target.buildRelease(deployment.projectId, deployment.releaseId, config, signal);
   },
   async provision(deployment) {
     const url = await target.provision(deployment.projectId);
@@ -280,17 +283,73 @@ async function restoreLink(projectId: string): Promise<void> {
   await target.pointTo(projectId, live?.releaseId ?? null);
 }
 
+/** A deployment, and what it needs to be cleaned up when its row is gone. */
+export interface DeploymentRef {
+  deploymentId: string;
+  /** Missing in workflows that an older version started. */
+  projectId?: string;
+  releaseId?: string;
+}
+
+/**
+ * Removes what was deployed when the project no longer exists.
+ *
+ * Deleting a project happens in the app, while the worker may be starting
+ * something. The row goes first and the cleanup follows, and the worker looks
+ * for the row after everything it starts. So whoever is last sees the other's
+ * work, and nothing is left running.
+ */
+export async function removeIfDeleted(ref: DeploymentRef): Promise<boolean> {
+  const { projectId, releaseId } = ref;
+  if (!projectId) return false;
+  if ((await prisma.project.count({ where: { id: projectId } })) > 0) return false;
+  await target.removeAll(projectId, releaseId ? [releaseId] : []);
+  return true;
+}
+
 /**
  * Runs one stage and records its log. Safe to repeat after a crash: every
  * stage starts from what the previous one left on disk.
  */
 export async function runDeployStage(
-  deploymentId: string,
+  ref: DeploymentRef,
   stage: DeployStage,
 ): Promise<{ ok: boolean }> {
-  const deployment = await prisma.deployment.findUniqueOrThrow({
-    where: { id: deploymentId },
+  const deployment = await prisma.deployment.findUnique({
+    where: { id: ref.deploymentId },
   });
+  if (!deployment) {
+    await removeIfDeleted(ref);
+    return { ok: false };
+  }
+  const { projectId, releaseId } = deployment;
+  const found = { deploymentId: deployment.id, projectId, releaseId };
+  const deleted = new AbortController();
+  // A build in a folder that is gone can hang until its time is up.
+  const watch = setInterval(() => {
+    prisma.project.count({ where: { id: projectId } }).then(
+      (count) => count === 0 && deleted.abort(),
+      () => undefined,
+    );
+  }, DELETED_POLL_MS);
+  let result: { ok: boolean };
+  try {
+    result = await runStage(deployment, stage, deleted.signal);
+  } catch (error) {
+    // Recording a stage fails too once the row is gone.
+    if (await removeIfDeleted(found)) return { ok: false };
+    throw error;
+  } finally {
+    clearInterval(watch);
+  }
+  return (await removeIfDeleted(found)) ? { ok: false } : result;
+}
+
+async function runStage(
+  deployment: Deployment,
+  stage: DeployStage,
+  signal: AbortSignal,
+): Promise<{ ok: boolean }> {
   if (deployment.status === DeploymentStatus.LIVE && stage === "publish") {
     return { ok: true };
   }
@@ -310,13 +369,13 @@ export async function runDeployStage(
       durationMs: Date.now() - started,
     };
     await prisma.deployment.update({
-      where: { id: deploymentId },
+      where: { id: deployment.id },
       data: { stages: [...done, entry] },
     });
   };
 
   await save("running", "");
-  const result = await RUNNERS[stage](deployment, deployConfig(deployment));
+  const result = await RUNNERS[stage](deployment, deployConfig(deployment), signal);
   await save(result.skipped ? "skipped" : result.ok ? "passed" : "failed", result.output);
   return { ok: result.ok };
 }
@@ -373,6 +432,7 @@ export async function restoreLiveDeployments(): Promise<number> {
     if (await target.isServing(projectId, releaseId)) continue;
     await target.provision(projectId);
     await target.startRelease(projectId, releaseId, deployConfig(deployment));
+    if (await removeIfDeleted({ deploymentId: deployment.id, projectId, releaseId })) continue;
     restored += 1;
   }
   return restored;

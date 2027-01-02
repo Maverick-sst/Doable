@@ -246,7 +246,8 @@ rebuild.
 If a deployment fails, a deployer agent reads the log. It corrects deployment
 settings itself; for a fault in the code it explains the cause and offers a
 change request. Deployed apps keep running when the worker stops and are started
-again after a reboot, once the worker runs. They have no internet access and no
+again after a reboot, once the worker runs. Deleting a project stops its app, also in
+the middle of a deployment. They have no internet access and no
 database server; files in `DATA_DIR` survive new versions. This needs Linux with
 bubblewrap and systemd user services. Other targets (Docker, Kubernetes, AWS)
 are not implemented.

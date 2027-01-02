@@ -41,6 +41,7 @@ import { assignPort, releasePorts } from "./ports";
 const COMMAND_TIMEOUT_MS = 30_000;
 const HEALTH_POLL_MS = 400;
 const LOG_LINES = "60";
+const STOP_GRACE_SECONDS = 5;
 
 export class DeployTargetError extends Error {
   constructor(message: string) {
@@ -79,6 +80,8 @@ async function startUnit(unit: string, args: string[]): Promise<void> {
       "-p", "Restart=always",
       // Slow enough that a crashing app never trips systemd's start limit.
       "-p", "RestartSec=3",
+      // An app that is only just starting does not notice that it has to stop.
+      "-p", `TimeoutStopSec=${STOP_GRACE_SECONDS}`,
       ...limitProperties(),
       "--",
       bwrapPath(),
@@ -122,6 +125,7 @@ export async function buildRelease(
   projectId: string,
   releaseId: string,
   config: DeployConfig,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; output: string }> {
   const directory = releaseDir(projectId, releaseId);
   for (const name of ["workspace", "home", "tmp", "preview"]) {
@@ -142,6 +146,7 @@ export async function buildRelease(
       const result = await handle.exec(command, {
         timeoutMs: intFromEnv("SANDBOX_BUILD_TIMEOUT_MS", 600_000),
         env: buildEnv,
+        signal,
       });
       log.push(`$ ${command}\n${result.output.trim()}`);
       if (result.exitCode !== 0) {
@@ -329,16 +334,27 @@ export async function isServing(
   return states.output === "active\nactive";
 }
 
-export async function stopAll(projectId: string): Promise<void> {
-  for (const releaseId of await listReleases(projectId)) await stopRelease(releaseId);
+export async function stopAll(
+  projectId: string,
+  releaseIds: string[] = [],
+): Promise<void> {
+  const releases = new Set([...releaseIds, ...(await listReleases(projectId))]);
+  for (const releaseId of releases) await stopRelease(releaseId);
   await systemctl("stop", gatewayUnit(projectId));
 }
 
-/** Stops the project's apps and deletes its releases and stored data. */
-export async function removeAll(projectId: string): Promise<void> {
+/**
+ * Stops the project's apps and deletes its releases and stored data. Name the
+ * releases that may be running although their folder is already gone.
+ */
+export async function removeAll(
+  projectId: string,
+  releaseIds: string[] = [],
+): Promise<void> {
   const root = getDeploymentRoot(projectId);
-  if (!existsSync(root)) return;
-  await stopAll(projectId);
+  if (!existsSync(root) && releaseIds.length === 0) return;
+  await stopAll(projectId, releaseIds);
   await releasePorts(projectId);
-  await rm(root, { recursive: true, force: true });
+  // A build that is still running can add files while this deletes them.
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

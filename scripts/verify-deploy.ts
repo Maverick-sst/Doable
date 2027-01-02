@@ -2,12 +2,14 @@
  * Deploy drill. Deploys an app for real and expects: only the approved bytes
  * ship, a broken version leaves the live one serving, a wrong setting is fixed
  * without touching the source, rollback works, and the app comes back after
- * its services disappear, as they do in a reboot.
+ * its services disappear, as they do in a reboot. Deleting a project in the
+ * middle of a deployment leaves nothing running.
  *
  *   bun scripts/mock-provider.ts
  *   bun run temporal:worker
  *   DEPLOY_HEALTH_TIMEOUT_MS=15000 bun scripts/verify-deploy.ts
  */
+import { existsSync } from "node:fs";
 import { DeploymentStatus, VerificationStatus, type Deployment } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/src/auth";
@@ -21,13 +23,19 @@ import {
   restoreLiveDeployments,
   stopDeployment,
 } from "@/src/runtime/deploy";
+import type { DeployStage } from "@/src/runtime/deploy/config";
 import { stopAll } from "@/src/runtime/deploy/local-target";
+import { deleteProject } from "@/src/runtime/deploy/remove";
 import { startDeployment } from "@/src/runtime/deploy/start";
 import { readProjectFile, updateProjectFile } from "@/src/runtime/files";
+import { run } from "@/src/runtime/sandbox/local";
+import { getDeploymentRoot } from "@/src/runtime/workspace";
+import { getTemporalClient } from "@/src/temporal/client";
 import { seedClicker } from "./fixtures/clicker";
 
 const SERVER = "server.mjs";
 const PAGE = "public/index.html";
+const DELETE_LIMIT_MS = 15_000;
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`ASSERTION FAILED: ${message}`);
@@ -79,6 +87,37 @@ async function heading(url: string): Promise<string> {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   return `unreachable: ${last}`;
+}
+
+async function runningUnits(...names: string[]): Promise<string> {
+  const args = ["--user", "list-units", "--no-legend", "--plain", ...names];
+  return (await run("systemctl", args, { timeoutMs: 10_000 })).output.trim();
+}
+
+async function deleteDuring(userId: string, stage: DeployStage): Promise<void> {
+  const { projectId } = await seedClicker(userId, `delete-drill-${stage}`, { working: true });
+  const deployment = await approveDeployment(projectId, await markVerified(projectId));
+  const { id } = deployment;
+  await startDeployment(deployment);
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const current = await prisma.deployment.findUniqueOrThrow({ where: { id } });
+    if (deployStages(current).some((item) => item.name === stage)) break;
+    assert(Date.now() < deadline, `the ${stage} stage never started`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+
+  const started = Date.now();
+  assert(await deleteProject(projectId, userId), "the project was deleted");
+  const deleteMs = Date.now() - started;
+  assert(deleteMs < DELETE_LIMIT_MS, `deleting during ${stage} took ${deleteMs} ms`);
+  await getTemporalClient().workflow.getHandle(`deploy-${id}`).result().catch(() => undefined);
+  const settledMs = Date.now() - started;
+
+  const units = await runningUnits(`doable-app-${id}.service`, `doable-gateway-${projectId}.service`);
+  assert(units === "", `deleting during ${stage} left: ${units.slice(0, 200)}`);
+  assert(!existsSync(getDeploymentRoot(projectId)), `deleting during ${stage} left files`);
+  console.log(`Deleted during ${stage}: nothing left (${deleteMs} ms, settled ${settledMs} ms)`);
 }
 
 async function main(): Promise<void> {
@@ -146,11 +185,14 @@ async function main(): Promise<void> {
     await stopDeployment(projectId);
     const gone = await fetch(url).then(() => false, () => true);
     assert(gone, "a stopped app no longer answers");
-    console.log("Deploy drill: PASS");
   } finally {
     await removeDeployments(projectId);
     await prisma.project.delete({ where: { id: projectId } });
   }
+  for (const stage of ["build", "provision", "deploy", "verify"] as const) {
+    await deleteDuring(user.id, stage);
+  }
+  console.log("Deploy drill: PASS");
 }
 
 main()
