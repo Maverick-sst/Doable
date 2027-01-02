@@ -46,13 +46,15 @@ interface RunResult {
 export function run(
   command: string,
   args: string[],
-  options: { timeoutMs: number; stdin?: ChildProcess },
+  options: { timeoutMs: number; stdin?: ChildProcess; signal?: AbortSignal },
 ): Promise<RunResult> {
   const cap = intFromEnv("SANDBOX_OUTPUT_CAP_BYTES", 200_000);
   const started = Date.now();
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       stdio: [options.stdin ? "pipe" : "ignore", "pipe", "pipe"],
+      signal: options.signal,
+      killSignal: "SIGKILL",
     });
     let output = "";
     let timedOut = false;
@@ -318,7 +320,10 @@ class LocalHandle implements SandboxHandle {
       ["node", "/opt/doable/bridge.mjs", command],
       options.env,
     );
-    const result = await run(binary, args, { timeoutMs: options.timeoutMs });
+    const result = await run(binary, args, {
+      timeoutMs: options.timeoutMs,
+      signal: options.signal,
+    });
     return {
       exitCode: result.timedOut ? 124 : (result.code ?? 1),
       output: result.output,

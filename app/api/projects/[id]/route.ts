@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireDbUser } from "@/lib/auth-user";
 import { prisma } from "@/lib/prisma";
-import { removeDeployments } from "@/src/runtime/deploy";
+import { deleteProject } from "@/src/runtime/deploy/remove";
 import { isSelectableModel } from "@/src/providers";
 import { invalidateProjectCache } from "@/src/runtime/cache";
 
@@ -122,16 +122,10 @@ export async function DELETE(
   const { user, error } = await requireDbUser();
   if (error) return error;
 
-  const deleted = await prisma.project.deleteMany({
-    where: { id, userId: user.id },
-  });
-
-  if (deleted.count === 0) {
+  // A deleted project must not leave its app running on this machine.
+  if (!(await deleteProject(id, user.id))) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
-
-  // A deleted project must not leave its app running on this machine.
-  await removeDeployments(id);
 
   // Drop hot entries immediately; the FK cascade removes durable rows.
   await invalidateProjectCache(id);

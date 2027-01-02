@@ -38,6 +38,8 @@ export interface SandboxCreateOptions {
 export interface SandboxExecOptions {
   timeoutMs: number;
   env?: Record<string, string>;
+  /** Ends the command early. Only the local adapter does so yet. */
+  signal?: AbortSignal;
 }
 
 export interface SandboxExecResult {

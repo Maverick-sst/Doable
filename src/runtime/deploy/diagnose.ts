@@ -74,10 +74,12 @@ export async function diagnoseDeployment(
   deploymentId: string,
   stage: DeployStage,
 ): Promise<{ retryFrom: DeployStage | null }> {
-  const deployment = await prisma.deployment.findUniqueOrThrow({
+  const deployment = await prisma.deployment.findUnique({
     where: { id: deploymentId },
     include: { project: { select: { userId: true } } },
   });
+  // The project was deleted in the meantime.
+  if (!deployment) return { retryFrom: null };
   // Only these stages run the app's own code or configuration, and an earlier
   // release already proved that both work.
   const diagnosable = stage === "build" || stage === "verify";
