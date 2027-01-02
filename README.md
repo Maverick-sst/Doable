@@ -53,9 +53,9 @@ and opens Doable in your browser. After that it takes seconds. Press Ctrl+C to
 stop; your projects are kept.
 
 With Docker, Postgres, Temporal and Redis run in containers. Without it they run
-as plain programs, except Redis, which is optional. Checks and deployment also
-need `bubblewrap` or Docker, and Chrome or Chromium; `doable doctor` says
-what is missing and how to install it.
+as plain programs, except Redis, which is optional. Checks also need
+`bubblewrap` and Chrome or Chromium, and deployment needs systemd user services;
+`doable doctor` says what is missing and how to install it.
 
 More: [the `doable` command](docs/guide.md#the-doable-command) ·
 [running the parts yourself](CONTRIBUTING.md)

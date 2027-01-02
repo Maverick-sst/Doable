@@ -274,7 +274,7 @@ async function start(config, options, ui) {
     if (result === INTERRUPTED) code = supervisor.state.ready ? 0 : INTERRUPTED;
     if (result === "detach") {
       await supervisor.stop();
-      return await startDetached(config, options, ui);
+      return await startDetached(config, options, ui, interrupted);
     }
   } catch (error) {
     problem = error;
@@ -292,8 +292,11 @@ async function start(config, options, ui) {
   process.exit(code);
 }
 
-/** @param {Config} config @param {Options} options @param {Ui} ui */
-async function startDetached(config, options, ui) {
+/**
+ * @param {Config} config @param {Options} options @param {Ui} ui
+ * @param {Promise<unknown>} interrupted settles on Ctrl+C
+ */
+async function startDetached(config, options, ui, interrupted) {
   const log = path.join(config.logs, "start.log");
   const output = openSync(log, "w", 0o600);
   const args = [
@@ -307,8 +310,14 @@ async function startDetached(config, options, ui) {
   const child = spawn(process.execPath, args, { detached: true, stdio: ["ignore", output, output] });
   closeSync(output);
   let ended = false;
+  let cancelled = false;
   child.on("exit", () => (ended = true));
   child.unref();
+  void interrupted.then(() => {
+    // It has a terminal of its own, so Ctrl+C here does not reach it.
+    cancelled = true;
+    if (!ended) child.kill("SIGTERM");
+  });
 
   /** @returns {any[]} */
   const events = () =>
@@ -318,13 +327,13 @@ async function startDetached(config, options, ui) {
     async (progress) => {
       const deadline = Date.now() + DETACH_TIMEOUT_MS;
       while (Date.now() < deadline) {
-        const state = readState(config.state);
-        if (state?.ready) return;
+        if (!cancelled && readState(config.state)?.ready) return;
         if (ended) {
+          if (cancelled) throw new CliError("Stopped before it was ready.", "Your projects are kept.");
           const error = events().find((event) => event.event === "error");
           throw new CliError(error?.message ?? "Doable stopped while starting.", error?.fix ?? `See ${log}`);
         }
-        progress(events().at(-1)?.label ?? "");
+        progress(cancelled ? "stopping" : (events().at(-1)?.label ?? ""));
         await sleep(POLL_MS);
       }
       throw new CliError("Doable is still not ready.", "See how far it is: doable status");

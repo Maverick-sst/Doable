@@ -9,7 +9,7 @@ Run it as `./doable` from your clone.
 | Command | What it does |
 |---|---|
 | `doable start` | Sets up on the first run, then starts everything and opens the browser. |
-| `doable stop` | Stops what `start` started. Ctrl+C in its terminal does the same. |
+| `doable stop` | Stops what `start` started. Ctrl+C in its terminal does the same. Apps you deployed [keep running](#deploying). |
 | `doable status` | What is running. Exits with 3 when nothing is. |
 | `doable logs [name]` | Logs of `app`, `worker`, `database` or `temporal`; `-f` follows. |
 | `doable doctor` | Checks the machine and the setup. Changes nothing. |
@@ -34,8 +34,7 @@ Good to know:
   clone that has its own `.env` keeps using that file and its `.doable` folder.
 - Keys are saved in `config.env` there, which only you can read.
 - An existing database is backed up to `backups/` before an update changes it.
-  From Docker that is a `pg_restore` file. Without Docker it is a copy of
-  `data/postgres`: stop Doable and put it back in that place.
+  See [restoring a backup](#restoring-a-backup).
 - Without Docker, Bun and Temporal are downloaded if you do not have them. The
   versions are fixed and their checksums are verified.
 - The two kinds of services have separate databases. Projects do not move when you
@@ -43,6 +42,38 @@ Good to know:
 
 Without Docker, Postgres is [PGlite](https://pglite.dev), which does one thing at a
 time. That is fine for one person. For several builds at once, prefer Docker.
+
+### Restoring a backup
+
+A backup holds the database: projects, messages and plans. Project files are not
+in it. Go back to the version of Doable that made the backup first, or the next
+start updates the database again.
+
+With Docker, a backup is a `.dump` file. This keeps the current database as
+`doable_old`:
+
+```bash
+./doable stop
+docker ps -a --filter name=doable-postgres --format '{{.Names}}'
+```
+
+With the name that prints, and your file:
+
+```bash
+docker start NAME
+docker exec NAME psql -U doable -d postgres -c 'ALTER DATABASE doable RENAME TO doable_old'
+docker exec NAME createdb -U doable doable
+docker exec -i NAME pg_restore -U doable -d doable --exit-on-error < FILE.dump
+docker stop NAME
+```
+
+Without Docker, a backup is a folder. In `~/.doable`, or your `DOABLE_HOME`:
+
+```bash
+./doable stop
+mv ~/.doable/data/postgres ~/.doable/data/postgres-old
+cp -a ~/.doable/backups/FOLDER ~/.doable/data/postgres
+```
 
 ## The workspace
 
