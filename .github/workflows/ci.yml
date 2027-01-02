@@ -58,6 +58,44 @@ jobs:
           fi
           echo "No secret patterns found."
 
+  # What a new user does: one command on a machine with only Node.
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        services: [docker, local]
+    name: start (${{ matrix.services }})
+    env:
+      MODEL_PROVIDER: ollama
+      OLLAMA_BASE_URL: http://127.0.0.1:11471
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start a scripted model
+        run: |
+          MOCK_PORT=11471 node --experimental-strip-types scripts/mock-provider.ts &
+          timeout 20 sh -c 'until curl -sf http://127.0.0.1:11471/api/tags; do sleep 1; done'
+
+      - run: ./doable start --yes --detach --services ${{ matrix.services }} --model qwen3:8b
+
+      - run: ./doable status
+
+      - name: Stop, start again, stop
+        run: |
+          ./doable stop
+          ./doable start --yes --detach
+          ./doable stop
+
+      - name: Logs
+        if: failure()
+        run: tail -n 60 ~/.doable/logs/*.log
+
   # Each drill runs the real worker against real Postgres and Temporal, with a
   # scripted model. They are separate jobs because they compete for CPU.
   drill:

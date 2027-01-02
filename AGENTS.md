@@ -31,6 +31,7 @@ actually varies across it. Apply the deletion test before extracting a module.
 
 ## Runtime seams that must stay coherent
 
+- `cli` — the `doable` command. Plain Node, no dependencies, types in JSDoc.
 - `src/auth` — local vs optional hosted identity.
 - `src/providers` — chat/embedding provider interface and adapters.
 - `src/runtime/state/transitions.ts` — the only failure/success/cancel/retry
@@ -68,6 +69,7 @@ actually varies across it. Apply the deletion test before extracting a module.
 ## Commands
 
 ```bash
+./doable start          # the whole product, as users run it
 bun install
 bunx prisma validate
 bunx prisma generate
