@@ -25,6 +25,16 @@ export const NODE_SCHEDULE_TO_CLOSE_TIMEOUT = "2 hours" as const;
 
 /** Retry count for node activities. */
 export const NODE_ACTIVITY_ATTEMPTS = 3 as const;
+
+/** Waits 4 s and 8 s, so that a restarting database does not fail the build. */
+export const NODE_RETRY_INTERVAL = "4 seconds" as const;
+
+/** Steps that only use the database: about half a minute of waiting in all. */
+export const DATABASE_ACTIVITY_ATTEMPTS = 6 as const;
+
+/** Recording a failure: without it the project would say "building" forever. */
+export const FAILURE_RECORD_TIMEOUT = "1 day" as const;
+export const FAILURE_RECORD_MAX_INTERVAL = "30 seconds" as const;
 /** Memory curation: DB passes plus bounded embedding calls. */
 export const MEMORY_ACTIVITY_TIMEOUT = "10 minutes" as const;
 

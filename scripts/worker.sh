@@ -16,7 +16,9 @@ externals=$(node -p 'Object.keys(require("./package.json").dependencies)
 bun build src/temporal/worker.ts --target=node --format=esm --sourcemap=inline \
   $externals --outfile="$out/build-$$.mjs" >/dev/null
 # Named by content and moved into place, so workers can start side by side.
-worker="$out/worker-$(sha256sum "$out/build-$$.mjs" | cut -c1-16).mjs"
+hash=$(node -p 'require("crypto").createHash("sha256")
+  .update(require("fs").readFileSync(process.argv[1])).digest("hex").slice(0, 16)' "$out/build-$$.mjs")
+worker="$out/worker-$hash.mjs"
 mv "$out/build-$$.mjs" "$worker"
 
 # Same precedence as Bun: the shell, then .env.local, then .env.

@@ -4,7 +4,7 @@
 # Everything binds to 127.0.0.1 only. Use an external Postgres instead by
 # setting DATABASE_URL and omitting the doable-postgres service.
 #
-# Usage:
+# `./doable start` uses this file. To run it yourself:
 #   docker compose -f docker-compose.local.yml up -d
 #   docker compose -f docker-compose.local.yml ps
 #   docker compose -f docker-compose.local.yml down
@@ -15,13 +15,12 @@
 services:
   doable-postgres:
     image: pgvector/pgvector:pg16
-    container_name: doable-postgres
     environment:
       POSTGRES_USER: doable
       POSTGRES_PASSWORD: doable
       POSTGRES_DB: doable
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - doable-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -34,10 +33,9 @@ services:
   doable-redis:
     # Pub/sub only: nothing is written to disk, so there is no volume.
     image: redis:8-alpine
-    container_name: doable-redis
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -47,12 +45,11 @@ services:
 
   temporal-postgresql:
     image: postgres:15-alpine
-    container_name: temporal-postgresql
     environment:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: temporal
     ports:
-      - "127.0.0.1:5435:5432"
+      - "127.0.0.1:${TEMPORAL_DB_PORT:-5435}:5432"
     volumes:
       - temporal-postgresql-data:/var/lib/postgresql/data
     healthcheck:
@@ -64,7 +61,6 @@ services:
 
   temporal-server:
     image: temporalio/auto-setup:1.22.3
-    container_name: temporal-server
     depends_on:
       temporal-postgresql:
         condition: service_healthy
@@ -89,15 +85,14 @@ services:
 
   temporal-ui:
     image: temporalio/ui:2.21.3
-    container_name: temporal-ui
     depends_on:
       temporal-server:
         condition: service_started
     environment:
       - TEMPORAL_ADDRESS=temporal-server:7233
-      - TEMPORAL_CORS_ORIGINS=http://127.0.0.1:8080
+      - TEMPORAL_CORS_ORIGINS=http://127.0.0.1:${TEMPORAL_UI_PORT:-8080}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${TEMPORAL_UI_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:
