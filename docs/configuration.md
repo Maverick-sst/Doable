@@ -1,7 +1,10 @@
 # Configuration
 
-Copy `.env.example` to `.env`. It documents every variable; these are the ones
-most people change.
+`doable start` asks for the model and saves it in `~/.doable/config.env`. Any
+variable below can be added to that file. When you run the parts yourself, copy
+`.env.example` to `.env` instead. A variable set in the shell wins over both.
+
+`.env.example` documents every variable; these are the ones most people change.
 
 | Variable | Purpose |
 |---|---|
@@ -53,8 +56,9 @@ recorded as `embeddings.skipped`; builds still run.
 
 ## Your own Postgres
 
-Set `DATABASE_URL` in `.env`, keep `DATABASE_DRIVER=pg`, and ensure the `vector`
-extension is available. Then run:
+Set `DATABASE_URL`, keep `DATABASE_DRIVER=pg`, and ensure the `vector` extension is
+available. `doable start` then uses it and needs `pg_dump` for its backups. When
+you run the parts yourself, apply the migrations with:
 
 ```bash
 bunx prisma migrate deploy

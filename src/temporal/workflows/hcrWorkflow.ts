@@ -9,9 +9,13 @@ import type { DoableIdentity } from "../contracts/types";
 import type { VerificationWorkflowInput } from "../contracts/verification";
 import { verificationWorkflow } from "./verificationWorkflow";
 import {
+  DATABASE_ACTIVITY_ATTEMPTS,
   DATABASE_ACTIVITY_TIMEOUT,
+  FAILURE_RECORD_MAX_INTERVAL,
+  FAILURE_RECORD_TIMEOUT,
   HEARTBEAT_TIMEOUT,
   NODE_ACTIVITY_ATTEMPTS,
+  NODE_RETRY_INTERVAL,
   NODE_SCHEDULE_TO_CLOSE_TIMEOUT,
   REPAIR_MAX_ATTEMPTS,
   STRUCTURED_NODE_ACTIVITY_TIMEOUT,
@@ -26,7 +30,7 @@ const { validateHcrContext } = wf.proxyActivities<
   typeof import("../activities/hcrActivities")
 >({
   startToCloseTimeout: DATABASE_ACTIVITY_TIMEOUT,
-  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS },
+  retry: { maximumAttempts: DATABASE_ACTIVITY_ATTEMPTS },
 });
 
 // Structured nodes get room for slow-provider LLM calls (a ~5-minute call
@@ -42,7 +46,7 @@ const { runHcrNodeActivity } = wf.proxyActivities<
   startToCloseTimeout: STRUCTURED_NODE_ACTIVITY_TIMEOUT,
   scheduleToCloseTimeout: NODE_SCHEDULE_TO_CLOSE_TIMEOUT,
   heartbeatTimeout: HEARTBEAT_TIMEOUT,
-  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS },
+  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS, initialInterval: NODE_RETRY_INTERVAL },
 });
 
 // Tool-call nodes (SCAFFOLD / FRONTEND_ENG / BACKEND_ENG) loop over agentic
@@ -54,7 +58,7 @@ const { runHcrNodeActivity: runHcrToolNode } = wf.proxyActivities<
   startToCloseTimeout: TOOL_NODE_ACTIVITY_TIMEOUT,
   scheduleToCloseTimeout: NODE_SCHEDULE_TO_CLOSE_TIMEOUT,
   heartbeatTimeout: HEARTBEAT_TIMEOUT,
-  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS },
+  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS, initialInterval: NODE_RETRY_INTERVAL },
 });
 
 // Coordinator port + finalize port: short DB-only steps.
@@ -62,17 +66,18 @@ const { createNextHcrNodes, finalizeHcrSlice } = wf.proxyActivities<
   typeof import("../activities/hcrActivities")
 >({
   startToCloseTimeout: DATABASE_ACTIVITY_TIMEOUT,
-  retry: { maximumAttempts: NODE_ACTIVITY_ATTEMPTS },
+  retry: { maximumAttempts: DATABASE_ACTIVITY_ATTEMPTS },
 });
 
-// Short, non-retried compensation: it only runs after a node activity has
-// exhausted its own retries, and its writes are idempotent (conditional
-// updateMany), so a single attempt suffices.
+// Runs after a node activity has used up its own retries, often because the
+// database is down. Its writes are idempotent (conditional updateMany), so it
+// keeps trying until the database is back.
 const { markHcrFailed } = wf.proxyActivities<
   typeof import("../activities/hcrActivities")
 >({
   startToCloseTimeout: DATABASE_ACTIVITY_TIMEOUT,
-  retry: { maximumAttempts: 1 },
+  scheduleToCloseTimeout: FAILURE_RECORD_TIMEOUT,
+  retry: { maximumInterval: FAILURE_RECORD_MAX_INTERVAL },
 });
 
 // Verification/report creation is a short DB write; the sandbox work runs in

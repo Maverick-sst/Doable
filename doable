@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts Doable: ./doable --help
+command -v node >/dev/null || {
+  echo "Doable needs Node 22.9 or newer: https://nodejs.org" >&2
+  exit 1
+}
+exec node "$(dirname -- "$0")/cli/doable.mjs" "$@"

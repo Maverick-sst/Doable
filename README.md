@@ -39,34 +39,25 @@ Describe → Agree on a plan → Build → Check in a browser → Deploy → Cha
 
 ## Quick start
 
-You need [Bun](https://bun.sh) 1.3+, Node 22.9+, Docker, and
-[Ollama](https://ollama.com) or an API key for a hosted model. Checks and
-deployment also need `bubblewrap` (Linux) and Chrome or Chromium.
+You need [Node](https://nodejs.org) 22.9+ on Linux or macOS, and
+[Ollama](https://ollama.com) or an API key for a hosted model.
 
 ```bash
 git clone https://github.com/Maverick-sst/Doable.git
-cd Doable
-cp .env.example .env
-bun install
-
-bun run temporal:up            # Postgres, Temporal and Redis, on 127.0.0.1 only
-bunx prisma generate
-bunx prisma migrate deploy
+Doable/doable start
 ```
 
-Then, in two terminals:
+The first start checks your machine, asks which model to use, sets everything up
+and opens Doable in your browser. After that it takes seconds. Press Ctrl+C to
+stop; your projects are kept.
 
-```bash
-bun run temporal:worker
-```
+With Docker, Postgres, Temporal and Redis run in containers. Without it they run
+as plain programs, except Redis, which is optional. Checks and deployment also
+need `bubblewrap` (Linux) or Docker, and Chrome or Chromium; `doable doctor` says
+what is missing and how to install it.
 
-```bash
-bun run dev
-```
-
-Open <http://127.0.0.1:3000>. For local models, first run
-`ollama pull llama3.2` and `ollama pull nomic-embed-text`. For a hosted model, see
-[Configuration](docs/configuration.md#model-providers).
+More: [the `doable` command](docs/guide.md#the-doable-command) ·
+[running the parts yourself](CONTRIBUTING.md)
 
 ## How a build works
 

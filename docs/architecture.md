@@ -53,6 +53,7 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 
 | Seam | Responsibility |
 |---|---|
+| `cli` | The `doable` command: sets up, starts, watches and stops the parts. Runs on plain Node before anything is installed. |
 | `src/auth` | Local profile vs optional hosted identity. |
 | `src/providers` | Model catalog, routing, local-only egress, retries, circuit breaker, usage. |
 | `src/hcr/agent-config` | Versioned agent prompts, output contracts, and limits. |

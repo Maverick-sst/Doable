@@ -2,6 +2,48 @@
 
 How the main features behave, and what to check when one does not work.
 
+## The `doable` command
+
+Run it as `./doable` from your clone.
+
+| Command | What it does |
+|---|---|
+| `doable start` | Sets up on the first run, then starts everything and opens the browser. |
+| `doable stop` | Stops what `start` started. Ctrl+C in its terminal does the same. |
+| `doable status` | What is running. Exits with 3 when nothing is. |
+| `doable logs [name]` | Logs of `app`, `worker`, `database` or `temporal`; `-f` follows. |
+| `doable doctor` | Checks the machine and the setup. Changes nothing. |
+
+Options for `start`:
+
+| Option | What it does |
+|---|---|
+| `--yes` | Asks nothing and takes the defaults. |
+| `--provider`, `--model` | Chooses the model: `ollama`, `openrouter` or `runanywhere`. |
+| `--services docker` or `local` | Containers, or plain programs. Docker is the default when it works. |
+| `--detach` | Keeps running in the background. |
+| `--port`, `--no-open` | The app's port; do not open a browser. |
+| `--no-backup` | Updates the database without a backup. |
+| `--json` | One JSON object per line, for scripts. |
+
+Good to know:
+
+- Everything listens on `127.0.0.1` only. When a usual port is taken, the next
+  free one is used, and kept for later starts.
+- Settings, projects, logs and backups are in `~/.doable`, or in `DOABLE_HOME`. A
+  clone that has its own `.env` keeps using that file and its `.doable` folder.
+- Keys are saved in `config.env` there, which only you can read.
+- An existing database is backed up to `backups/` before an update changes it.
+  From Docker that is a `pg_restore` file. Without Docker it is a copy of
+  `data/postgres`: stop Doable and put it back in that place.
+- Without Docker, Bun and Temporal are downloaded if you do not have them. The
+  versions are fixed and their checksums are verified.
+- The two kinds of services have separate databases. Projects do not move when you
+  switch, so Doable stays with your first choice until you pass `--services`.
+
+Without Docker, Postgres is [PGlite](https://pglite.dev), which does one thing at a
+time. That is fine for one person. For several builds at once, prefer Docker.
+
 ## The workspace
 
 Describe an app on the home page. With **Plan first** the agents ask what they

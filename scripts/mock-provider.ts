@@ -543,6 +543,11 @@ const server = createServer((request, response) => {
       return;
     }
 
+    if (request.url === "/api/show") {
+      response.end(JSON.stringify({ capabilities: ["completion", "tools"] }));
+      return;
+    }
+
     if (request.url === "/api/chat") {
       try {
         const parsed = JSON.parse(body) as { messages?: Message[]; tools?: Tool[] };
