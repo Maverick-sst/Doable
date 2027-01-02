@@ -13,6 +13,7 @@ import {
   WorkflowType,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { executeTool } from "@/lib/tool-executor";
 import { getCurrentUser } from "@/src/auth";
 import { createArtifact } from "@/src/runtime/artifacts/create-artifact";
 import { startBuild } from "@/src/temporal/runtime";
@@ -187,6 +188,22 @@ async function main() {
   assert(
     files.some((file) => file.path === "package.json"),
     "scaffold file exists",
+  );
+  assert(scaffold, "the setup step ran");
+  const write = (nodeId: string, path: string): Promise<string> => {
+    const content = "export const x = 1;\n".repeat(50);
+    return executeTool(
+      "create_file", { path, content }, project.id, user.id, execution.id, nodeId,
+    );
+  };
+  assert(
+    (await write(scaffold.id, "src/feature.ts")).startsWith("Error:"),
+    "setup cannot write a feature",
+  );
+  const engineer = execution.nodes.find((node) => node.type === NodeType.FRONTEND_ENG);
+  assert(
+    engineer && !(await write(engineer.id, "src/feature.ts")).startsWith("Error:"),
+    "an engineer can",
   );
   assert(
     files.some((file) => file.path === "src/App.tsx"),

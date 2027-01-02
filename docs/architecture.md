@@ -39,7 +39,10 @@ ARCHITECT → RESEARCH → PRD_REVIEWER → PLANNER → SCAFFOLD
 
 - `SCAFFOLD` owns root configuration, dependencies and shared files, and must
   finish before the engineers start in parallel. Plans that give one file two
-  owners, or an engineer root configuration, are rejected at `PLANNER`.
+  owners, or an engineer root configuration, are rejected at `PLANNER`. So are
+  plans that share files in folders when only one engineer has work. In files
+  outside the root and the shared tasks, `SCAFFOLD` can write only short stubs,
+  and no tests.
 
 - `hcrWorkflow` owns the durable build and fan-out/join.
 - `verificationWorkflow` runs verification, optional bounded repair, and a fresh

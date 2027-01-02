@@ -13,6 +13,7 @@ import {
 } from "@/src/runtime/files";
 import { CRITERION_OUTCOMES } from "@/src/runtime/acceptance";
 import { changeScopeViolation } from "@/src/runtime/workflows/hcr/change-run";
+import { setupDoneNote, setupScopeViolation } from "@/src/runtime/workflows/hcr/setup-scope";
 import { PROJECT_CHECKS, runProjectCheck } from "@/src/runtime/checks";
 import { qaAct, qaOpen, qaRecord, uncheckedLabels } from "@/src/runtime/qa/session";
 import {
@@ -73,8 +74,9 @@ const SearchFilesArgs = z.object({
   folder: z.string().max(500).optional(),
 });
 
+const MAX_SUMMARY_CHARS = 4000;
 const MarkCompleteArgs = z.object({
-  summary: z.string().min(1).max(4000),
+  summary: z.string().min(1).max(MAX_SUMMARY_CHARS),
 });
 
 type ToolArgs = Record<string, unknown>;
@@ -94,6 +96,14 @@ function parseArgs<T extends z.ZodTypeAny>(
 
 const MAX_STORED_RESULT_CHARS = 4000;
 const MAX_SUBJECT_CHARS = 600;
+
+/** Cuts between words, and shows that something is missing. */
+function shorten(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit - 1);
+  const space = cut.search(/\s\S*$/);
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
 
 /**
  * What a call is about, in words the user can be shown. Never file content:
@@ -116,7 +126,9 @@ export function toolCallSubject(toolName: string, args: ToolArgs): string | null
     [SKILL_TOOL]: text("name"),
     [FIND_TOOL]: text("query"),
   }[toolName];
-  return subject ? subject.slice(0, MAX_SUBJECT_CHARS) : null;
+  // A summary is shown as the agent's answer, so it is kept whole.
+  const limit = toolName === "mark_complete" ? MAX_SUMMARY_CHARS : MAX_SUBJECT_CHARS;
+  return subject ? shorten(subject, limit) : null;
 }
 
 function stableStringify(value: unknown): string {
@@ -368,14 +380,15 @@ async function dispatchTool(input: {
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
       return builtinResult(
         toolName,
-        await createFile(parsed.path, parsed.content, projectId, idempotencyKey),
+        (await setupScopeViolation(nodeId, parsed.path, parsed.content)) ??
+          (await createFile(parsed.path, parsed.content, projectId, idempotencyKey)),
       );
     }
     case "edit_file": {
       const parsed = parseArgs(EditFileArgs, args);
       if (typeof parsed === "string") return builtinResult(toolName, parsed);
       return builtinResult(toolName, (await changeScopeViolation(executionId, projectId, parsed.path)) ??
-          (await editFile(parsed, projectId)));
+          (await editFile(parsed, projectId, nodeId)));
     }
     case "read_file": {
       const parsed = parseArgs(ReadFileArgs, args);
@@ -407,13 +420,15 @@ async function dispatchTool(input: {
         runId: executionId,
         check: parsed.check,
       });
-      const result = builtinResult(toolName, content);
+      const passed = content.startsWith(`${parsed.check}: PASSED`);
+      const note = passed && parsed.check === "build" ? await setupDoneNote(nodeId) : "";
+      const result = builtinResult(toolName, content + note);
       return {
         ...result,
         audit: {
           ...result.audit,
           check: parsed.check,
-          passed: content.startsWith(`${parsed.check}: PASSED`),
+          passed,
         },
       };
     }
@@ -482,6 +497,7 @@ async function createFile(
 async function editFile(
   args: z.infer<typeof EditFileArgs>,
   projectId: string,
+  nodeId: string,
 ): Promise<string> {
   const { path, old_str, new_str, replace_all } = args;
   let existing;
@@ -503,6 +519,8 @@ async function editFile(
     newContent = edited.content;
   }
 
+  const violation = await setupScopeViolation(nodeId, path, newContent);
+  if (violation) return violation;
   const updated = await updateProjectFile({ projectId, path, content: newContent });
   return `File updated successfully at path: ${updated.path}`;
 }

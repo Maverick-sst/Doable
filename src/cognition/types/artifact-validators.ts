@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ArtifactType } from "@prisma/client";
-import { findPlanIssues } from "../plan-validation";
+import { findMisplacedSharedFiles, findPlanIssues } from "../plan-validation";
 
 const PATH_REGEX = /^[A-Za-z0-9._\-/]+$/;
 
@@ -183,6 +183,13 @@ export const ExecutionPlanSchema = z.object({
   }
 });
 
+/** Only for new plans: a build that is under way keeps the plan it started with. */
+const NewExecutionPlanSchema = ExecutionPlanSchema.superRefine((plan, context) => {
+  for (const message of findMisplacedSharedFiles(plan)) {
+    context.addIssue({ code: "custom", message });
+  }
+});
+
 const ChangeTaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -274,7 +281,7 @@ export function validateArtifact(type: ArtifactType, content: unknown): Record<s
       result = ApprovedPRDSchema.safeParse(content);
       break;
     case ArtifactType.EXECUTION_PLAN:
-      result = ExecutionPlanSchema.safeParse(content);
+      result = NewExecutionPlanSchema.safeParse(content);
       break;
     case ArtifactType.CHANGE_PLAN:
       result = ChangePlanSchema.safeParse(content);

@@ -123,6 +123,36 @@ function useAllSteps(url: string, open: boolean, version: string): {
   return { steps, failed };
 }
 
+const LONG_NOTE_CHARS = 500;
+
+/** An agent's own summary. A long one is folded, never cut off. */
+function Note({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > LONG_NOTE_CHARS;
+  return (
+    <div className="mt-1 text-muted">
+      <div
+        className={cn(
+          long && !open &&
+            "max-h-48 overflow-hidden [mask-image:linear-gradient(black_70%,transparent)]",
+        )}
+      >
+        <RichText text={text} />
+      </div>
+      {long ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="mt-1 text-[12.5px] text-faint hover:text-ink"
+        >
+          {open ? "Show less" : "Show the whole summary"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function AgentItem({ item, projectId }: { item: Item<"agent">; projectId: string }) {
   const [open, setOpen] = useState(false);
   const running = item.status === "RUNNING";
@@ -144,11 +174,7 @@ function AgentItem({ item, projectId }: { item: Item<"agent">; projectId: string
       }
     >
       <div className="text-[13.5px] font-medium">{agentName(item.agent)}</div>
-      {item.note ? (
-        <div className="mt-1 text-muted">
-          <RichText text={item.note} />
-        </div>
-      ) : null}
+      {item.note ? <Note text={item.note} /> : null}
       {item.failureReason ? (
         <p className="mt-1 break-words text-[13px] text-danger">{item.failureReason}</p>
       ) : null}

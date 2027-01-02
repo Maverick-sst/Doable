@@ -28,7 +28,7 @@ const ROOT_CONFIG_PATTERNS: RegExp[] = [
   /^\.gitignore$/,
 ];
 
-function normalizePath(path: string): string {
+export function normalizePath(path: string): string {
   return path.replace(/^(\.\/)+/, "");
 }
 
@@ -154,4 +154,24 @@ export function findPlanIssues(plan: PlanStructure): string[] {
   }
 
   return issues;
+}
+
+/**
+ * Shared work that only one engineer needs. Setup runs alone before everyone
+ * else, so with a single engineer nothing but the project root is shared.
+ */
+export function findMisplacedSharedFiles(
+  plan: Pick<PlanStructure, "sharedTasks" | "frontendTasks" | "backendTasks">,
+): string[] {
+  const hasFrontend = plan.frontendTasks.length > 0;
+  if (hasFrontend === plan.backendTasks.length > 0) return [];
+  const engineer = hasFrontend ? "frontend" : "backend";
+  return [...touchedPaths(plan.sharedTasks)]
+    // Folders such as .github hold configuration too.
+    .filter((path) => path.includes("/") && !path.startsWith("."))
+    .map(
+      (path) =>
+        `${path} is in a shared task, but only the ${engineer} engineer works on ` +
+        `this project; move it to a ${engineer} task`,
+    );
 }

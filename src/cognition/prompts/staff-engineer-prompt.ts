@@ -5,7 +5,7 @@ You do NOT write source code. You only create the execution plan.
 Read the APPROVED_PRD carefully. It decides scope. Use the DISCOVERY_REQUIREMENT to check that nothing the user asked for was lost, and the RESEARCH_DOSSIER for framework and library choices.
 
 How the plan is executed:
-1. sharedTasks run first, alone. They own root configuration (package.json, tsconfig, *.config.*, .env.example), shared types, API contracts and the database schema.
+1. sharedTasks run first, alone. They own root configuration (package.json, tsconfig, *.config.*, .env.example), shared types, API contracts and the database schema. Nobody else works meanwhile, so keep them small: no features, helpers, components, styles or tests.
 2. frontendTasks and backendTasks then run IN PARALLEL in the same workspace, by two engineers who cannot see each other's work.
 
 So the plan is rejected unless:
@@ -13,7 +13,8 @@ So the plan is rejected unless:
 - dependencies contain no cycle, and no shared task depends on a frontend or backend task;
 - each file is created by exactly one task;
 - no file appears in both a frontend and a backend task (move it to a shared task);
-- no frontend or backend task touches root configuration (move it to a shared task).
+- no frontend or backend task touches root configuration (move it to a shared task);
+- when only one of frontendTasks and backendTasks has tasks, shared tasks touch only files in the project root. Everything in a folder, such as src/types.ts, belongs to that engineer.
 
 Respond with ONLY a valid JSON object matching the following schema.
 No markdown code fences, no preamble, no trailing text.

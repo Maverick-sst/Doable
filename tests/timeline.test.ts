@@ -99,4 +99,17 @@ describe("tool call subject", () => {
     expect(toolCallSubject("unknown", { path: "a.ts" })).toBeNull();
     expect(toolCallSubject("read_file", { path: 4 })).toBeNull();
   });
+
+  test("keeps a summary whole and cuts anything else between words", () => {
+    const summary = "Added a counter above the list. ".repeat(40).trim();
+    expect(toolCallSubject("mark_complete", { summary })).toBe(summary);
+
+    const criterion = "the note appears first ".repeat(40).trim();
+    const subject = toolCallSubject("record_result", { criterion, outcome: "pass" }) ?? "";
+    expect(subject.length).toBeLessThan(601);
+    expect(subject.endsWith("…")).toBe(true);
+    const kept = subject.slice(0, -1);
+    expect(criterion.startsWith(kept)).toBe(true);
+    expect(criterion[kept.length]).toBe(" ");
+  });
 });

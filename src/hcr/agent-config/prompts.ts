@@ -44,7 +44,7 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
   STAFF_ENGINEER: versionedPrompt(
     "staff-engineer-system",
     STAFF_ENGINEER_SYSTEM_PROMPT,
-    "1.1.0",
+    "1.2.0",
   ),
   CHANGE_PLANNER: versionedPrompt(
     "change-planner-system",
@@ -53,17 +53,17 @@ export const AGENT_PROMPTS: Record<AgentType, VersionedPrompt> = {
   SCAFFOLD_ENG: versionedPrompt(
     "scaffold-engineer-system",
     SCAFFOLD_ENGINEER_SYSTEM_PROMPT,
-    "1.1.0",
+    "1.2.0",
   ),
   FRONTEND_ENG: versionedPrompt(
     "frontend-engineer-system",
     FRONTEND_ENGINEER_SYSTEM_PROMPT,
-    "1.2.0",
+    "1.3.0",
   ),
   BACKEND_ENG: versionedPrompt(
     "backend-engineer-system",
     BACKEND_ENGINEER_SYSTEM_PROMPT,
-    "1.2.0",
+    "1.3.0",
   ),
   REPAIR_ENG: versionedPrompt(
     "repair-engineer-system",
